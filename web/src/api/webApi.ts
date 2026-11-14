@@ -1,0 +1,996 @@
+import type {
+  AppInfo,
+  AppSettings,
+  ConfigSource,
+  FavoriteItem,
+  HistoryGroup,
+  HistoryItem,
+  HomeSection,
+  LibrarySnapshot,
+  LiveHealth,
+  LiveResolved,
+  LiveResult,
+  ParseInfo,
+  ParseResult,
+  ParseTestResult,
+  ParsedConfig,
+  SearchOptions,
+  SearchProgress,
+  SearchResponse,
+  Site,
+  SiteSearchResult,
+  SourcePresetInfo,
+  TestResult,
+  Vod,
+  VodDetail
+} from '@shared/types'
+import { parseConfig } from '@shared/config'
+import { normalizeName } from '@/utils/normalize'
+import presetConfig from './public-sources.json'
+import type { DesktopApi } from './types'
+
+/* ------------------------------------------------------------------ *
+ * 存储：网页版没有主进程，订阅 / 收藏 / 历史 / 设置都放 localStorage。
+ * 桌面端把这些写在程序同级的 data\ 目录里，语义上等价。
+ * ------------------------------------------------------------------ */
+
+const KEY = {
+  settings: 'tvboxweb.settings',
+  sources: 'tvboxweb.sources',
+  overrides: 'tvboxweb.site-overrides',
+  library: 'tvboxweb.library',
+  parses: 'tvboxweb.parses',
+  engine: 'tvboxweb.engine',
+  presetInstalled: 'tvboxweb.preset-installed'
+} as const
+
+function readJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key)
+    if (!raw) return fallback
+    return JSON.parse(raw) as T
+  } catch {
+    return fallback
+  }
+}
+
+function writeJson(key: string, value: unknown): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(value))
+  } catch {
+    /* 隐私模式 / 配额满：静默降级，功能仍然可用，只是刷新后丢 */
+  }
+}
+
+const DEFAULT_UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'
+
+const DEFAULT_SETTINGS: AppSettings = {
+  concurrency: 8,
+  timeout: 20,
+  userAgent: DEFAULT_UA,
+  accent: '#2563EB',
+  density: 'comfortable',
+  sidebarCollapsed: false,
+  filterCommentary: true,
+  externalPlayer: {},
+  window: { width: 1200, height: 800 },
+  ai: { apiKey: '', model: 'deepseek-flash', baseUrl: '' }
+}
+
+function readSettings(): AppSettings {
+  const stored = readJson<Partial<AppSettings>>(KEY.settings, {})
+  return {
+    ...DEFAULT_SETTINGS,
+    ...stored,
+    externalPlayer: { ...DEFAULT_SETTINGS.externalPlayer, ...(stored.externalPlayer ?? {}) },
+    window: { ...DEFAULT_SETTINGS.window, ...(stored.window ?? {}) },
+    ai: { ...DEFAULT_SETTINGS.ai, ...(stored.ai ?? {}) }
+  }
+}
+
+function writeSettings(patch: Partial<AppSettings>): AppSettings {
+  const next = { ...readSettings(), ...patch }
+  writeJson(KEY.settings, next)
+  return next
+}
+
+const readSources = (): ConfigSource[] => readJson<ConfigSource[]>(KEY.sources, [])
+const writeSources = (list: ConfigSource[]): void => writeJson(KEY.sources, list)
+
+interface SiteOverride {
+  enabled?: boolean
+  health?: number
+}
+type OverrideMap = Record<string, SiteOverride>
+const readOverrides = (): OverrideMap => readJson<OverrideMap>(KEY.overrides, {})
+const writeOverrides = (map: OverrideMap): void => writeJson(KEY.overrides, map)
+
+/* ------------------------------------------------------------------ *
+ * 后端地址
+ * ------------------------------------------------------------------ */
+
+function engineUrl(): string {
+  const fromQuery = new URLSearchParams(location.search).get('engine')
+  if (fromQuery) localStorage.setItem(KEY.engine, fromQuery)
+
+  const stored = localStorage.getItem(KEY.engine)
+  const fromEnv = (import.meta.env.VITE_ENGINE_URL as string | undefined) ?? ''
+  const fromGlobal = (window as unknown as { __TVBOX_ENGINE__?: string }).__TVBOX_ENGINE__ ?? ''
+  return (stored || fromEnv || fromGlobal || '').replace(/\/+$/, '')
+}
+
+async function post<T>(path: string, body: unknown, timeoutMs = 60000): Promise<T> {
+  const base = engineUrl()
+  if (!base) {
+    throw new Error(
+      '后端地址未配置：请用「?engine=你的后端地址」打开一次本站，或在构建时设置 VITE_ENGINE_URL'
+    )
+  }
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    const res = await fetch(`${base}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: controller.signal
+    })
+    const text = await res.text()
+    let data: unknown
+    try {
+      data = JSON.parse(text)
+    } catch {
+      throw new Error(`后端返回了非 JSON 内容（HTTP ${res.status}）`)
+    }
+    const payload = data as Record<string, unknown>
+    if (!res.ok && payload?.ok !== true && !payload?.siteKey) {
+      throw new Error(String(payload?.error ?? `后端返回 HTTP ${res.status}`))
+    }
+    if (payload?.ok === false && payload?.error) throw new Error(String(payload.error))
+    return data as T
+  } catch (err) {
+    const e = err as Error
+    if (e.name === 'AbortError') throw new Error(`后端请求超时（${Math.round(timeoutMs / 1000)}s）`)
+    throw e
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ * 订阅解析（带一层内存缓存，避免每次刷新站点列表都重新 parse 一遍）
+ * ------------------------------------------------------------------ */
+
+const parsedCache = new Map<string, { stamp: string; parsed: ParsedConfig }>()
+
+function parseSource(source: ConfigSource): ParsedConfig | null {
+  if (!source.raw) return null
+  const stamp = `${source.id}|${source.name}|${source.lastSync}`
+  const hit = parsedCache.get(source.id)
+  if (hit && hit.stamp === stamp) return hit.parsed
+  try {
+    const parsed = parseConfig(source.raw, {
+      sourceId: source.id,
+      sourceName: source.name,
+      defaults: { timeout: readSettings().timeout }
+    })
+    parsedCache.set(source.id, { stamp, parsed })
+    return parsed
+  } catch {
+    return null
+  }
+}
+
+function allParsed(): ParsedConfig[] {
+  return readSources()
+    .filter((s) => s.enabled)
+    .map((s) => parseSource(s))
+    .filter((p): p is ParsedConfig => p !== null)
+}
+
+/** 汇总所有启用源的站点，同名 key 以先出现的为准（与桌面端一致） */
+function collectSites(): Site[] {
+  const overrides = readOverrides()
+  const seen = new Set<string>()
+  const out: Site[] = []
+  for (const parsed of allParsed()) {
+    for (const site of parsed.sites) {
+      if (seen.has(site.key)) continue
+      seen.add(site.key)
+      const merged: Site = { ...site }
+      const ov = overrides[site.key]
+      if (ov) {
+        if (ov.enabled !== undefined) merged.enabled = ov.enabled
+        if (ov.health !== undefined) merged.health = ov.health
+      }
+      out.push(merged)
+    }
+  }
+  out.sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN'))
+  return out
+}
+
+function engineContext(): { timeout: number; userAgent: string; headers: ParsedConfig['headers'] } {
+  const settings = readSettings()
+  return {
+    timeout: settings.timeout,
+    userAgent: settings.userAgent,
+    headers: allParsed().flatMap((p) => p.headers ?? [])
+  }
+}
+
+function findSite(key: string): Site {
+  const site = collectSites().find((s) => s.key === key)
+  if (!site) throw new Error('站点不存在或已被禁用')
+  return site
+}
+
+/* ------------------------------------------------------------------ *
+ * 订阅源增删改查
+ * ------------------------------------------------------------------ */
+
+let uidSeq = 0
+function newId(): string {
+  uidSeq += 1
+  return `src_${Date.now().toString(36)}_${uidSeq}`
+}
+
+function summarizeSource(source: ConfigSource, parsed: ParsedConfig): ConfigSource {
+  return {
+    ...source,
+    name: source.name || parsed.name,
+    siteCount: parsed.sites.length,
+    liveCount: parsed.lives.length,
+    parseCount: parsed.parses.length,
+    notice: parsed.notice,
+    error: undefined,
+    lastSync: Date.now()
+  }
+}
+
+async function loadConfigBody(input: { url: string; kind: 'url' | 'file' }): Promise<unknown> {
+  if (input.kind === 'file') {
+    const pending = PENDING_FILES.get(input.url)
+    if (!pending) throw new Error('本地配置文件已失效，请重新选择一次')
+    return JSON.parse(pending.replace(/^\uFEFF/, ''))
+  }
+  const res = await post<{ ok: boolean; config?: unknown; error?: string }>('/api/config/fetch', {
+    url: input.url,
+    ctx: engineContext()
+  })
+  if (!res.ok || !res.config) throw new Error(res.error ?? '订阅地址没有返回可用配置')
+  return res.config
+}
+
+/** 浏览器里选文件：读成文本后挂在一个临时 key 上，由 sources.add 取走 */
+const PENDING_FILES = new Map<string, string>()
+
+function pickFile(): Promise<string | null> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.accept = '.json,application/json'
+    input.onchange = () => {
+      const file = input.files?.[0]
+      if (!file) return resolve(null)
+      const reader = new FileReader()
+      reader.onload = () => {
+        const key = `file_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`
+        PENDING_FILES.set(key, String(reader.result ?? ''))
+        resolve(key)
+      }
+      reader.onerror = () => resolve(null)
+      reader.readAsText(file, 'utf-8')
+    }
+    input.click()
+  })
+}
+
+/* ------------------------------------------------------------------ *
+ * 搜索：把「一个站点一次请求」拆开发给后端，前端自己做并发池，
+ * 这样进度条、单站点失败隔离、取消，都和桌面端行为一致。
+ * ------------------------------------------------------------------ */
+
+const progressListeners = new Set<(p: SearchProgress) => void>()
+let searchToken = 0
+const inFlight = new Set<AbortController>()
+
+function emitProgress(progress: SearchProgress): void {
+  for (const listener of progressListeners) {
+    try {
+      listener(progress)
+    } catch {
+      /* 某个订阅者出错不影响别人 */
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ * 收藏 / 历史
+ * ------------------------------------------------------------------ */
+
+const libraryKey = (siteKey: string, vodId: string): string => `${siteKey}::${vodId}`
+
+interface LibraryStore {
+  favorites: FavoriteItem[]
+  history: HistoryItem[]
+}
+const readLibrary = (): LibraryStore => {
+  const raw = readJson<Partial<LibraryStore>>(KEY.library, {})
+  return {
+    favorites: Array.isArray(raw.favorites) ? raw.favorites : [],
+    history: Array.isArray(raw.history) ? raw.history : []
+  }
+}
+const writeLibrary = (store: LibraryStore): void => writeJson(KEY.library, store)
+
+/** 按归一化片名把「一部剧多看源」合并成一条，与桌面端 library.ts 的口径一致 */
+function groupHistory(items: HistoryItem[]): HistoryGroup[] {
+  const groups = new Map<string, HistoryItem[]>()
+  for (const item of items) {
+    const key = normalizeName(item.name) || item.name
+    const bucket = groups.get(key)
+    if (bucket) bucket.push(item)
+    else groups.set(key, [item])
+  }
+  const out: HistoryGroup[] = []
+  for (const [key, list] of groups) {
+    list.sort((a, b) => b.updatedAt - a.updatedAt)
+    out.push({
+      key,
+      name: list[0].name,
+      pic: list[0].pic,
+      items: list,
+      updatedAt: list[0].updatedAt
+    })
+  }
+  out.sort((a, b) => b.updatedAt - a.updatedAt)
+  return out
+}
+
+/* ------------------------------------------------------------------ *
+ * 首页内容位缓存（成功的行缓存 10 分钟；有行失败就只缓存 1 分钟，
+ * 让下一次进首页自动重试，而不是让用户顶着错误行干等 10 分钟）
+ * ------------------------------------------------------------------ */
+
+let homeCache: { at: number; ttl: number; sections: HomeSection[] } | null = null
+const HOME_TTL = 10 * 60 * 1000
+const HOME_RETRY_TTL = 60 * 1000
+
+/**
+ * 首页每一行的抓取：失败重试 + 硬性时限。
+ *
+ * 这几个公开采集站本身就抖（实测 20 次里会有 1~2 次连接失败或干脆挂住）。
+ * 所以这里做两件事：
+ *  1. 失败重试（最多 3 次，间隔递增），把偶发抖动救回来；
+ *  2. 整行套一个 18 秒的硬上限——一行慢不该让整个首页一直转圈，
+ *     超时的行直接降级成一句提示，用户刷新一次就重试。
+ */
+const HOME_ROW_DEADLINE = 18000
+
+function withDeadline<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`该站点响应太慢（超过 ${Math.round(ms / 1000)} 秒），稍后刷新内容位重试`))
+    }, ms)
+    promise.then(
+      (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      (err) => {
+        clearTimeout(timer)
+        reject(err)
+      }
+    )
+  })
+}
+
+async function fetchRowWithRetry(
+  site: Site,
+  typeId: number | string | undefined,
+  ctx: ReturnType<typeof engineContext>
+): Promise<Vod[]> {
+  const attempt = async (): Promise<Vod[]> => {
+    const res = await post<{ ok: boolean; list?: Vod[] }>(
+      '/api/list',
+      { site, typeId, page: 1, limit: 20, ctx },
+      (ctx.timeout + 4) * 1000
+    )
+    return res.list ?? []
+  }
+
+  const retrying = async (): Promise<Vod[]> => {
+    let lastError: unknown
+    for (let i = 0; i < 3; i++) {
+      try {
+        return await attempt()
+      } catch (err) {
+        lastError = err
+        if (i < 2) await new Promise((r) => setTimeout(r, 400 + i * 600))
+      }
+    }
+    throw lastError
+  }
+
+  return withDeadline(retrying(), HOME_ROW_DEADLINE)
+}
+
+/* ------------------------------------------------------------------ *
+ * 解析接口（网页版只保留「直链放行」，不做服务端换流）
+ * ------------------------------------------------------------------ */
+
+function readCustomParses(): ParseInfo[] {
+  return readJson<ParseInfo[]>(KEY.parses, [])
+}
+function writeCustomParses(list: ParseInfo[]): void {
+  writeJson(KEY.parses, list)
+}
+
+function allParses(): ParseInfo[] {
+  const fromConfig: ParseInfo[] = []
+  for (const parsed of allParsed()) {
+    for (const item of parsed.parses) {
+      if (fromConfig.some((x) => x.url === item.url)) continue
+      fromConfig.push({ ...item, origin: 'config', flags: [], stat: { ok: 0, fail: 0, lastOk: 0, lastMs: 0 } })
+    }
+  }
+  return [...fromConfig, ...readCustomParses()]
+}
+
+const emptyStat = (): ParseInfo['stat'] => ({ ok: 0, fail: 0, lastOk: 0, lastMs: 0 })
+
+/* ------------------------------------------------------------------ *
+ * 实施
+ * ------------------------------------------------------------------ */
+
+const api: DesktopApi = {
+  async info(): Promise<AppInfo> {
+    return {
+      version: typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '1.0.0',
+      electron: '—',
+      chrome: navigator.userAgent,
+      node: '—',
+      platform: 'web',
+      userData: '浏览器 localStorage'
+    }
+  },
+
+  async openExternal(url: string): Promise<void> {
+    window.open(url, '_blank', 'noopener,noreferrer')
+  },
+
+  settings: {
+    async get() {
+      return readSettings()
+    },
+    async set(patch) {
+      const next = writeSettings(patch)
+      // 站点超时改了要重新归一化一遍配置，否则 parse 缓存里还是旧超时
+      parsedCache.clear()
+      return next
+    }
+  },
+
+  sources: {
+    async list() {
+      return readSources()
+    },
+
+    async add(input) {
+      const kind = input.kind ?? 'url'
+      const body = await loadConfigBody({ url: input.url, kind })
+      const id = newId()
+      const parsed = parseConfig(body, {
+        sourceId: id,
+        sourceName: input.name?.trim() || '',
+        defaults: { timeout: readSettings().timeout }
+      })
+      const source: ConfigSource = {
+        id,
+        name: input.name?.trim() || parsed.name,
+        url: input.url,
+        kind,
+        enabled: true,
+        lastSync: 0,
+        siteCount: 0,
+        liveCount: 0,
+        parseCount: 0,
+        raw: body
+      }
+      const list = [...readSources().filter((s) => s.url !== input.url), summarizeSource(source, parsed)]
+      writeSources(list)
+      localStorage.setItem(KEY.presetInstalled, '1')
+      return list[0]
+    },
+
+    async update(id, patch) {
+      const list = readSources()
+      const index = list.findIndex((s) => s.id === id)
+      if (index < 0) throw new Error('配置源不存在')
+      const next = { ...list[index], ...patch }
+      list[index] = next
+      writeSources(list)
+      parsedCache.delete(id)
+      return next
+    },
+
+    async remove(id) {
+      writeSources(readSources().filter((s) => s.id !== id))
+      parsedCache.delete(id)
+    },
+
+    async sync(id) {
+      const list = readSources()
+      const index = list.findIndex((s) => s.id === id)
+      if (index < 0) throw new Error('配置源不存在')
+      const source = list[index]
+      try {
+        const body = await loadConfigBody({ url: source.url, kind: source.kind })
+        const parsed = parseConfig(body, {
+          sourceId: source.id,
+          sourceName: source.name,
+          defaults: { timeout: readSettings().timeout }
+        })
+        const updated = summarizeSource({ ...source, raw: body }, parsed)
+        list[index] = updated
+        writeSources(list)
+        parsedCache.delete(id)
+        homeCache = null
+        return updated
+      } catch (err) {
+        const failed = { ...source, error: (err as Error).message }
+        list[index] = failed
+        writeSources(list)
+        return failed
+      }
+    },
+
+    async syncAll() {
+      const ids = readSources()
+        .filter((s) => s.enabled)
+        .map((s) => s.id)
+      const results: ConfigSource[] = []
+      for (const id of ids) {
+        results.push(await api.sources.sync(id))
+      }
+      return results
+    },
+
+    async pickFile() {
+      return pickFile()
+    },
+
+    async presets() {
+      const parsed = parseConfig(presetConfig, { sourceId: 'preset', sourceName: '公开可用源' })
+      return [
+        {
+          id: 'public-cms',
+          name: parsed.name,
+          desc: '实测存活的公开苹果CMS 采集接口（非凡 / 量子 / 电影天堂 / 光速 / 素博），失效后可在「影视源」里测试并删掉',
+          siteCount: parsed.sites.length,
+          liveCount: parsed.lives.length
+        }
+      ]
+    },
+
+    async addPreset(id) {
+      if (id !== 'public-cms') throw new Error('未知的内置订阅')
+      const existing = readSources().find((s) => s.url === 'preset://public-cms')
+      if (existing) return existing
+      const sourceId = newId()
+      const parsed = parseConfig(presetConfig, {
+        sourceId,
+        sourceName: '公开可用源（苹果CMS 采集站）'
+      })
+      const source: ConfigSource = {
+        id: sourceId,
+        name: parsed.name,
+        url: 'preset://public-cms',
+        kind: 'file',
+        enabled: true,
+        lastSync: 0,
+        siteCount: 0,
+        liveCount: 0,
+        parseCount: 0,
+        raw: presetConfig
+      }
+      const saved = summarizeSource(source, parsed)
+      writeSources([...readSources(), saved])
+      localStorage.setItem(KEY.presetInstalled, '1')
+      return saved
+    }
+  },
+
+  sites: {
+    async list() {
+      return collectSites()
+    },
+    async setEnabled(key, enabled) {
+      const map = readOverrides()
+      map[key] = { ...(map[key] ?? {}), enabled }
+      writeOverrides(map)
+    },
+    async setAllEnabled(keys, enabled) {
+      const map = readOverrides()
+      for (const key of keys) map[key] = { ...(map[key] ?? {}), enabled }
+      writeOverrides(map)
+    },
+    async test(key) {
+      const site = findSite(key)
+      const res = await post<TestResult>('/api/site/test', { site, ctx: engineContext() })
+      const map = readOverrides()
+      map[key] = { ...(map[key] ?? {}), health: res.ok ? res.ms : -1 }
+      writeOverrides(map)
+      return res
+    }
+  },
+
+  search: {
+    async run(wd, options?: SearchOptions): Promise<SearchResponse> {
+      const keyword = (wd ?? '').trim()
+      const started = Date.now()
+      if (!keyword) return { wd: keyword, ms: 0, total: 0, results: [] }
+
+      const token = ++searchToken
+      const pool = collectSites().filter((s) => s.enabled && s.searchable && !s.unsupported)
+      const targets = options?.sites?.length
+        ? pool.filter((s) => options.sites?.includes(s.key))
+        : pool
+      if (!targets.length) return { wd: keyword, ms: 0, total: 0, results: [] }
+
+      const settings = readSettings()
+      const concurrency = Math.max(1, Math.min(16, options?.concurrency ?? settings.concurrency ?? 8))
+      const limit = options?.limitPerSite ?? 30
+      const ctx = engineContext()
+
+      const results: SiteSearchResult[] = []
+      let cursor = 0
+      let done = 0
+
+      const worker = async (): Promise<void> => {
+        for (;;) {
+          if (token !== searchToken) return
+          const index = cursor++
+          if (index >= targets.length) return
+          const site = targets[index]
+          const controller = new AbortController()
+          inFlight.add(controller)
+          let result: SiteSearchResult
+          try {
+            result = await post<SiteSearchResult>('/api/search/site', {
+              site,
+              wd: keyword,
+              limit,
+              ctx
+            })
+          } catch (err) {
+            result = {
+              siteKey: site.key,
+              siteName: site.name,
+              ok: false,
+              ms: 0,
+              message: (err as Error).message,
+              list: []
+            }
+          } finally {
+            inFlight.delete(controller)
+          }
+          if (token !== searchToken) return
+          results.push(result)
+          done++
+          emitProgress({ wd: keyword, done, total: targets.length, result })
+        }
+      }
+
+      await Promise.all(
+        Array.from({ length: Math.min(concurrency, targets.length) }, () => worker())
+      )
+
+      return { wd: keyword, ms: Date.now() - started, total: targets.length, results }
+    },
+
+    async cancel() {
+      searchToken++
+      for (const controller of inFlight) controller.abort()
+      inFlight.clear()
+    },
+
+    onProgress(cb) {
+      progressListeners.add(cb)
+      return () => {
+        progressListeners.delete(cb)
+      }
+    }
+  },
+
+  detail: {
+    async get(siteKey, vodId) {
+      const site = findSite(siteKey)
+      return post<VodDetail>('/api/detail', { site, vodId: String(vodId), ctx: engineContext() })
+    }
+  },
+
+  category: {
+    async list() {
+      throw new Error('网页版首版暂未开放分类浏览，请用顶部搜索框查找影片')
+    },
+    async browse() {
+      throw new Error('网页版首版暂未开放分类浏览，请用顶部搜索框查找影片')
+    }
+  },
+
+  home: {
+    async sections(force = false) {
+      if (!force && homeCache && Date.now() - homeCache.at < homeCache.ttl) {
+        return homeCache.sections
+      }
+
+      const sites = collectSites().filter((s) => s.enabled && !s.unsupported)
+      const ctx = engineContext()
+      const configured = allParsed().flatMap((p) => p.home?.sections ?? [])
+
+      const resolveSite = (label: string): Site | undefined => {
+        const exact = sites.find((s) => s.key === label)
+        if (exact) return exact
+        const byName = sites.find((s) => s.name === label)
+        if (byName) return byName
+        const lower = label.toLowerCase()
+        return sites.find(
+          (s) =>
+            s.key.toLowerCase() === lower ||
+            s.name.toLowerCase().includes(lower) ||
+            s.key.toLowerCase().includes(lower)
+        )
+      }
+
+      const rows = configured.length
+        ? configured.map((section) => ({ section, site: resolveSite(section.site) }))
+        : sites.map((site) => ({
+            section: { title: `${site.name} · 最近更新`, site: site.key } as {
+              title: string
+              site: string
+              typeId?: number | string
+            },
+            site
+          }))
+
+      const sections = await Promise.all(
+        rows.map(async ({ section, site }): Promise<HomeSection> => {
+          const key = `${section.site}::${section.typeId ?? 'latest'}`
+          if (!site) {
+            return {
+              key,
+              title: section.title,
+              origin: configured.length ? 'config' : 'default',
+              siteKey: section.site,
+              items: [],
+              error: `配置里写的影视源「${section.site}」不在当前已启用的源里`
+            }
+          }
+          try {
+            const res = await fetchRowWithRetry(site, section.typeId, ctx)
+            return {
+              key,
+              title: section.title,
+              origin: configured.length ? 'config' : 'default',
+              siteKey: site.key,
+              siteName: site.name,
+              items: res
+            }
+          } catch (err) {
+            return {
+              key,
+              title: section.title,
+              origin: configured.length ? 'config' : 'default',
+              siteKey: site.key,
+              siteName: site.name,
+              items: [],
+              error: (err as Error).message
+            }
+          }
+        })
+      )
+
+      const ttl = sections.some((s) => s.error) ? HOME_RETRY_TTL : HOME_TTL
+      homeCache = { at: Date.now(), ttl, sections }
+      return sections
+    }
+  },
+
+  live: {
+    async load(): Promise<LiveResult> {
+      throw new Error('网页版首版暂未开放电视直播')
+    },
+    async resolve(url: string): Promise<LiveResolved> {
+      return { url, referer: '' }
+    },
+    async health() {
+      return {}
+    },
+    async probe() {
+      return {}
+    },
+    async clearHealth() {
+      return {}
+    }
+  },
+
+  library: {
+    async get(): Promise<LibrarySnapshot> {
+      const store = readLibrary()
+      return {
+        favorites: [...store.favorites].sort((a, b) => b.addedAt - a.addedAt),
+        history: groupHistory(store.history)
+      }
+    },
+
+    async toggleFavorite(input) {
+      const store = readLibrary()
+      const key = libraryKey(input.siteKey, input.vodId)
+      const exists = store.favorites.findIndex((f) => libraryKey(f.siteKey, f.vodId) === key)
+      if (exists >= 0) {
+        store.favorites.splice(exists, 1)
+        writeLibrary(store)
+        return { favorited: false }
+      }
+      store.favorites.unshift({ ...input, addedAt: Date.now() })
+      writeLibrary(store)
+      return { favorited: true }
+    },
+
+    async removeFavorite(key) {
+      const store = readLibrary()
+      store.favorites = store.favorites.filter((f) => libraryKey(f.siteKey, f.vodId) !== key)
+      writeLibrary(store)
+    },
+
+    async clearFavorites() {
+      const store = readLibrary()
+      store.favorites = []
+      writeLibrary(store)
+    },
+
+    async record(input) {
+      const store = readLibrary()
+      const index = store.history.findIndex(
+        (h) =>
+          h.siteKey === input.siteKey &&
+          h.vodId === input.vodId &&
+          h.lineIndex === input.lineIndex &&
+          h.epIndex === input.epIndex
+      )
+      // 桌面端踩过的坑：挂载瞬间写进来的是 position 0 / duration 0，
+      // 无条件覆盖会把已经看到的进度抹掉。所以只有在这次真的拿到时长时才改写进度。
+      if (index >= 0) {
+        const prev = store.history[index]
+        store.history[index] = {
+          ...prev,
+          ...input,
+          position: input.duration > 0 ? input.position : prev.position,
+          duration: input.duration > 0 ? input.duration : prev.duration,
+          updatedAt: Date.now()
+        }
+      } else {
+        store.history.unshift({ ...input, updatedAt: Date.now() })
+      }
+      store.history = store.history
+        .sort((a, b) => b.updatedAt - a.updatedAt)
+        .slice(0, 200)
+      writeLibrary(store)
+    },
+
+    async removeHistory(key) {
+      const store = readLibrary()
+      store.history = store.history.filter((h) => (normalizeName(h.name) || h.name) !== key)
+      writeLibrary(store)
+    },
+
+    async clearHistory() {
+      const store = readLibrary()
+      store.history = []
+      writeLibrary(store)
+    }
+  },
+
+  player: {
+    async detect() {
+      return []
+    },
+    async open(url: string, title: string) {
+      window.open(url, '_blank', 'noopener,noreferrer')
+      return { player: `浏览器新标签页（${title}）`, args: [url] }
+    }
+  },
+
+  parse: {
+    async list() {
+      return allParses()
+    },
+    async resolve(url: string): Promise<ParseResult> {
+      const started = Date.now()
+      // 网页版没有服务端换流能力：直链原样放行，播放页会用 ArtPlayer 直接试播
+      return {
+        ok: true,
+        url,
+        direct: true,
+        ms: Date.now() - started,
+        attempts: []
+      }
+    },
+    async test(url: string, target?: string): Promise<ParseTestResult> {
+      const started = Date.now()
+      return {
+        ok: /^https?:/i.test(url),
+        ms: Date.now() - started,
+        target: target ?? url,
+        error: /^https?:/i.test(url) ? undefined : '需要一个 http(s) 地址'
+      }
+    },
+    async add(input): Promise<ParseInfo[]> {
+      const list = readCustomParses()
+      if (!list.some((p) => p.url === input.url)) {
+        list.push({
+          name: input.name || '未命名解析',
+          type: input.type ?? 1,
+          url: input.url,
+          origin: 'custom',
+          flags: input.flags ?? [],
+          stat: emptyStat()
+        })
+        writeCustomParses(list)
+      }
+      return allParses()
+    },
+    async remove(url: string): Promise<ParseInfo[]> {
+      writeCustomParses(readCustomParses().filter((p) => p.url !== url))
+      return allParses()
+    },
+    async resetStats(): Promise<ParseInfo[]> {
+      writeCustomParses(readCustomParses().map((p) => ({ ...p, stat: emptyStat() })))
+      return allParses()
+    }
+  },
+
+  ai: {
+    async summarize() {
+      throw new Error('网页版首版未启用 AI 剧情总结')
+    },
+    async summarizeVisual() {
+      throw new Error('网页版首版未启用 AI 剧情总结')
+    }
+  }
+}
+
+/** 首次访问自动装好内置订阅，开箱就能搜到片（与桌面端的首启行为一致） */
+export function ensureFirstRun(): void {
+  if (readSources().length > 0) return
+  if (localStorage.getItem(KEY.presetInstalled)) return
+  const sourceId = 'preset-public-cms'
+  const parsed = parseConfig(presetConfig, { sourceId, sourceName: '公开可用源（苹果CMS 采集站）' })
+  writeSources([
+    summarizeSource(
+      {
+        id: sourceId,
+        name: parsed.name,
+        url: 'preset://public-cms',
+        kind: 'file',
+        enabled: true,
+        lastSync: 0,
+        siteCount: 0,
+        liveCount: 0,
+        parseCount: 0,
+        raw: presetConfig
+      },
+      parsed
+    )
+  ])
+  localStorage.setItem(KEY.presetInstalled, '1')
+}
+
+export function installWebApi(): void {
+  ;(window as unknown as { api: DesktopApi }).api = api
+}
+
+export { engineUrl }

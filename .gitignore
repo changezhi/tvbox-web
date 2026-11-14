@@ -1,0 +1,24 @@
+# 依赖与构建产物
+node_modules/
+dist/
+.tmp/
+.wrangler/
+
+# 上游源码归档：仅本机参考，不入库
+_upstream/
+
+# 日志与本地临时文件
+*.log
+.env
+.env.*
+!.env.example
+.diagnose-*
+
+# 本地凭据：绝不能入库
+.github-token.txt
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

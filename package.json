@@ -1,0 +1,13 @@
+{
+  "name": "tvbox-web-site",
+  "private": true,
+  "version": "1.0.0",
+  "description": "TVBox Desktop 网页版总仓：前端在 web/，抓取后端在 worker/，两者共用 shared/",
+  "scripts": {
+    "dev:engine": "node scripts/dev-server.mjs",
+    "dev:web": "npm --prefix web run dev",
+    "build:web": "npm --prefix web run build",
+    "smoke": "node scripts/smoke.mjs --live",
+    "push": "node scripts/push-to-github.mjs"
+  }
+}

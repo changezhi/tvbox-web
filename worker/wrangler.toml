@@ -1,0 +1,6 @@
+name = "tvbox-web-engine"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+
+# 这个 Worker 是无状态的：不读写 KV、不连 D1、不存任何用户数据。
+# 订阅、收藏、播放进度全部保存在浏览器 localStorage 里，所以不需要绑定任何存储。
