@@ -1,0 +1,46 @@
+/**
+ * 构建前端并把产物同步到 docs/（GitHub Pages 就是从 main 分支的 docs/ 发布）。
+ *
+ *   node scripts/build-docs.mjs                      # 不带后端地址
+ *   node scripts/build-docs.mjs --engine https://x   # 把后端地址编进产物
+ *
+ * 为什么不用 GitHub Actions 构建：仓库属于个人账号，Actions 需要额外授权才能
+ * 写工作流文件；docs/ 发布这条路更短，构建在本地做，产物直接进仓库，
+ * Pages 一 push 就重新发布，少一层依赖。想改回 Actions 版见 README。
+ */
+import { execFileSync } from 'node:child_process'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const root = resolve(here, '..')
+
+const argv = process.argv.slice(2)
+const engineIndex = argv.indexOf('--engine')
+const engine = engineIndex >= 0 ? argv[engineIndex + 1] : ''
+
+console.log(`构建前端${engine ? `（后端地址 = ${engine}）` : '（未指定后端地址）'}`)
+execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['run', 'build'], {
+  cwd: resolve(root, 'web'),
+  stdio: 'inherit',
+  env: { ...process.env, ...(engine ? { VITE_ENGINE_URL: engine } : {}) }
+})
+
+const dist = resolve(root, 'web/dist')
+const docs = resolve(root, 'docs')
+if (existsSync(docs)) rmSync(docs, { recursive: true, force: true })
+mkdirSync(docs, { recursive: true })
+
+function copyDir(from, to) {
+  mkdirSync(to, { recursive: true })
+  for (const name of readdirSync(from)) {
+    const src = join(from, name)
+    const dst = join(to, name)
+    if (statSync(src).isDirectory()) copyDir(src, dst)
+    else copyFileSync(src, dst)
+  }
+}
+copyDir(dist, docs)
+
+console.log(`产物已同步到 docs/（${readdirSync(docs).join(', ')}）`)

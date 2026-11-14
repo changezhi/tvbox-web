@@ -1,0 +1,20 @@
+# Netlify 配置：只用来承载抓取后端（函数），前端仍然在 GitHub Pages。
+#
+# 为什么需要它：GitHub Pages 只能放静态文件，而抓取采集站必须有服务端代理
+# （跨域 + 编码嗅探 + 采集站不发 CORS 头）。这个 Netlify 站点只做那一层代理。
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
+[build]
+  # 函数是本地预打包好再提交的（scripts/build-netlify-fn.mjs），这里不需要再构建
+  publish = "docs"
+  command = "echo 'static site lives on GitHub Pages; nothing to build here'"
+
+# /api/* 全部转给同一个函数，路径原样透传（函数内部按 pathname 路由）
+[[redirects]]
+  from = "/api/*"
+  to = "/.netlify/functions/api/:splat"
+  status = 200
+  force = true

@@ -81,34 +81,59 @@ node scripts/smoke.mjs --live
 
 ## 部署
 
-### 第一步：部署后端 Worker
+前端和后端是分开的两件事：前端是纯静态站点（GitHub Pages），后端是一个抓取代理。
+**两者都上线，站点才完整**——只上静态站点时页面会明确提示"后端地址未配置"。
+
+### 前端（GitHub Pages）
+
+已经用"分支发布"的方式配置好了，构建产物放在 `docs/`：
+
+```bash
+node scripts/build-docs.mjs                          # 产物同步到 docs/
+node scripts/build-docs.mjs --engine https://你的后端地址   # 把后端地址编进产物
+node scripts/push-to-github.mjs --owner <你> --repo <仓库名>  # 没有本地 git 时用它推
+```
+
+然后仓库 **Settings → Pages → Source** 里选 `Deploy from a branch`、`main` / `/docs`，
+push 之后会自动重新发布。
+
+> 仓库里还留了一份 `.github/workflows/pages.yml`（用 Actions 构建）。它需要额外的
+> `workflow` 授权才能推送工作流文件，个人账号下更省事的做法就是上面的 `docs/` 路线；
+> 你如果偏好 Actions，把那个文件推到 `main`、再把 Pages 的 Source 换成 GitHub Actions
+> 即可，两条路产物一致。
+
+### 后端（任选一个，代码是同一份）
+
+抓取引擎是一个标准的 `fetch(Request) -> Response` 处理器，所以能跑在多种 runtime 上。
+
+**A. Cloudflare Workers（主选）**
 
 ```bash
 cd worker
 npm install
-npx wrangler login      # 浏览器授权，需要一个免费 Cloudflare 账号（不需要信用卡）
+npx wrangler login       # 或用 CLOUDFLARE_API_TOKEN 环境变量免登录
 npx wrangler deploy
 ```
 
-部署完会得到一个地址，形如 `https://tvbox-web-engine.<你的子域>.workers.dev`。
-打开 `<该地址>/api/health` 应该看到 `{"ok":true,...}`。
+得到一个 `https://tvbox-web-engine.<子域>.workers.dev`，打开 `/api/health` 应看到 `{"ok":true,...}`。
 
-### 第二步：部署前端 Pages
+**B. Netlify Functions（备选，不用 Cloudflare 也能上）**
 
-1. 把代码推到 GitHub 仓库的 `main` 分支；
-2. 仓库 **Settings → Pages → Source** 选 **GitHub Actions**；
-3. 仓库 **Settings → Secrets and variables → Actions → Variables** 新建
-   `VITE_ENGINE_URL`，值填第一步拿到的 Worker 地址；
-4. 之后每次 push，`.github/workflows/pages.yml` 会自动构建并发布。
+仓库里已内置 `netlify.toml` 和预打包好的 `netlify/functions/api.mjs`：
 
-### 第三步：告诉前端后端在哪
-
-构建时注入了 `VITE_ENGINE_URL` 就不用手动设。换后端、或者想用自己的后端时，
-用带参数的地址打开一次即可：
-
+```bash
+node scripts/build-netlify-fn.mjs     # 改过 worker 源码后重新打包
+npx netlify-cli deploy --prod         # 首次会引导登录并创建站点
 ```
-https://<你的用户名>.github.io/<仓库名>/?engine=https://你的后端地址
-```
+
+拿到站点地址后，`/api/health` 同样能用；把前端改成指向它即可（见下）。
+
+### 让前端知道后端在哪
+
+两条等价的路，任选：
+
+1. **构建时注入**（推荐）：`node scripts/build-docs.mjs --engine https://你的后端地址`，产物自带地址；
+2. **运行时带一次参数**：用 `https://<你的用户名>.github.io/<仓库名>/?engine=https://你的后端地址` 打开一次，地址会存进 localStorage。
 
 ## 目录结构
 
@@ -116,8 +141,9 @@ https://<你的用户名>.github.io/<仓库名>/?engine=https://你的后端地�
 shared/           桌面端与网页版共用的纯逻辑（类型、苹果CMS 采集、配置归一化）
 worker/           Cloudflare Worker：路由 + 抓取引擎 + Workers 版网络层
 web/              前端：上游渲染层原样搬运 + 浏览器版 window.api
-scripts/          本地后端、冒烟测试
-.github/          Pages 自动部署
+netlify/          Netlify Function 入口（预打包成自包含的 api.mjs）
+docs/             前端构建产物，GitHub Pages 直接从 main 分支的这个目录发布
+scripts/          本地后端、冒烟测试、构建产物、推送 GitHub
 ```
 
 `_upstream/`（如果本地存在）是上游源码归档，只作参考，不参与构建、不入库。

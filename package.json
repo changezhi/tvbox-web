@@ -6,7 +6,8 @@
   "scripts": {
     "dev:engine": "node scripts/dev-server.mjs",
     "dev:web": "npm --prefix web run dev",
-    "build:web": "npm --prefix web run build",
+    "build:docs": "node scripts/build-docs.mjs",
+    "build:fn": "node scripts/build-netlify-fn.mjs",
     "smoke": "node scripts/smoke.mjs --live",
     "push": "node scripts/push-to-github.mjs"
   }
