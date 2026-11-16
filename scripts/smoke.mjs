@@ -144,6 +144,24 @@ if (!live) {
   // 9. 分类推荐（首页 typeId 行）
   const c = await call('/api/list', { site, typeId: 6, ctx, limit: 8 })
   check('分类推荐（typeId=6 动作片）', Array.isArray(c.data.list), `${c.data.list?.length ?? 0} 条`)
+
+  // 10. 首页批量内容位：一次请求拿回多行，且每行都有数据
+  const t0 = Date.now()
+  const home = await call('/api/home', {
+    rows: [
+      { key: 'ffzy::6', site, typeId: 6 },
+      { key: 'ffzy::latest', site }
+    ],
+    ctx,
+    limit: 8
+  })
+  const homeRows = home.data.rows ?? []
+  const allFilled = homeRows.length === 2 && homeRows.every((r) => r.ok && r.list?.length)
+  check(
+    '首页批量内容位',
+    home.status === 200 && allFilled,
+    `${Date.now() - t0}ms · ${homeRows.map((r) => (r.list ? r.list.length : 'ERR')).join('/')} 条`
+  )
 }
 
 console.log('')
