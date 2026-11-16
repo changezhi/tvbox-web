@@ -2,8 +2,17 @@
 
 [TVBox Desktop](https://github.com/hgtuj5688/tvbox-desktop) 的**网页版**：纯白极简的影视聚合界面，原样搬到浏览器里跑。
 
-前端是静态站点（托管在 GitHub Pages），抓取逻辑跑在 Cloudflare Workers 上做代理与解析。
+前端是静态站点（托管在 GitHub Pages），抓取逻辑跑在服务端做代理与解析。
 没有桌面客户端，没有安装包，打开一个网址就能用。
+
+**当前线上**
+
+| | 地址 |
+|---|---|
+| 前端 | https://twm228111.github.io/tvbox-web/ |
+| 后端（抓取引擎） | https://tvbox-engine.netlify.app/api/health |
+
+后端地址已编进前端产物（`VITE_ENGINE_URL`），打开站点无需带任何参数。
 
 ---
 
@@ -22,11 +31,14 @@
 浏览器 (GitHub Pages 静态站点)
       │  window.api 的浏览器实现（形状与桌面端完全一致）
       ▼
-Cloudflare Worker（无状态抓取引擎：CORS 代理 + 苹果CMS 解析 + 编码嗅探）
+服务端抓取引擎（无状态：CORS 代理 + 苹果CMS 解析 + 编码嗅探）
       │
       ▼
 各采集站 api.php/provide/vod
 ```
+
+引擎是一段标准的 `fetch(Request) -> Response` 处理器，可以跑在 Cloudflare Workers，
+也可以跑在 Netlify Functions —— 两种 runtime 用的是同一份源码，本仓库两个都留了。
 
 关键点：渲染层代码**几乎没改**。只新增了一个 `window.api` 的浏览器实现，
 6 个直接碰 `window.api` 的文件（`store/useApp.ts` 等，共 53 处调用）一行不用动。
@@ -117,16 +129,21 @@ npx wrangler deploy
 
 得到一个 `https://tvbox-web-engine.<子域>.workers.dev`，打开 `/api/health` 应看到 `{"ok":true,...}`。
 
-**B. Netlify Functions（备选，不用 Cloudflare 也能上）**
+**B. Netlify Functions（当前线上用的就是这个）**
 
 仓库里已内置 `netlify.toml` 和预打包好的 `netlify/functions/api.mjs`：
 
 ```bash
 node scripts/build-netlify-fn.mjs     # 改过 worker 源码后重新打包
-npx netlify-cli deploy --prod         # 首次会引导登录并创建站点
+npx netlify-cli deploy --prod --dir docs --functions netlify/functions
 ```
 
-拿到站点地址后，`/api/health` 同样能用；把前端改成指向它即可（见下）。
+两个要留意的坑，都踩过：
+
+- **新站点默认开着 SSO**。部署完 `/api/health` 会返回 401 并跳 `app.netlify.com/edge-access`，
+  要在站点设置里关掉访问控制，或者 `PATCH /api/v1/sites/{id}` 传 `{"sso_login": false}`。
+- **`/api/*` 的转发靠 `netlify.toml` 里的 redirect**，函数是 Functions v2（直接收发 `Request`/`Response`），
+  所以 `worker/src/index.ts` 一行都不用改。
 
 ### 让前端知道后端在哪
 
@@ -134,6 +151,15 @@ npx netlify-cli deploy --prod         # 首次会引导登录并创建站点
 
 1. **构建时注入**（推荐）：`node scripts/build-docs.mjs --engine https://你的后端地址`，产物自带地址；
 2. **运行时带一次参数**：用 `https://<你的用户名>.github.io/<仓库名>/?engine=https://你的后端地址` 打开一次，地址会存进 localStorage。
+
+### 验收
+
+```bash
+node scripts/smoke.mjs --live --base https://tvbox-engine.netlify.app
+```
+
+会真的去打 5 个采集站，覆盖健康检查、参数校验、CORS 预检、站点连通性、聚合搜索、
+详情与线路拆分、最近更新、分类推荐，共 9 项断言。
 
 ## 目录结构
 
