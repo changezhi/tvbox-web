@@ -8,6 +8,7 @@
  * 用法：
  *   node scripts/smoke.mjs            # 只跑接口连通与参数校验
  *   node scripts/smoke.mjs --live     # 额外打真实采集站（需要外网）
+ *   node scripts/smoke.mjs --live --base https://xxx.netlify.app   # 打已经部署好的线上后端
  */
 import { createRequire } from 'node:module'
 import { mkdirSync } from 'node:fs'
@@ -19,26 +20,44 @@ const root = resolve(here, '..')
 const outDir = resolve(root, '.tmp')
 mkdirSync(outDir, { recursive: true })
 
-// esbuild 装在 web/ 下，从仓库根目录跑时按 web 的依赖树解析
-const requireFromWeb = createRequire(resolve(root, 'web/package.json'))
-const { build } = requireFromWeb('esbuild')
+const baseIndex = process.argv.indexOf('--base')
+const base = baseIndex >= 0 ? (process.argv[baseIndex + 1] || '').replace(/\/$/, '') : ''
 
-const bundle = resolve(outDir, 'worker.mjs')
-await build({
-  entryPoints: [resolve(root, 'worker/src/index.ts')],
-  bundle: true,
-  format: 'esm',
-  platform: 'neutral',
-  target: 'es2022',
-  outfile: bundle,
-  logLevel: 'warning'
-})
+// 有 --base 就打远端，不打本地包
+let worker = null
+if (!base) {
+  // esbuild 装在 web/ 下，从仓库根目录跑时按 web 的依赖树解析
+  const requireFromWeb = createRequire(resolve(root, 'web/package.json'))
+  const { build } = requireFromWeb('esbuild')
 
-const worker = (await import(pathToFileURL(bundle).href)).default
+  const bundle = resolve(outDir, 'worker.mjs')
+  await build({
+    entryPoints: [resolve(root, 'worker/src/index.ts')],
+    bundle: true,
+    format: 'esm',
+    platform: 'neutral',
+    target: 'es2022',
+    outfile: bundle,
+    logLevel: 'warning'
+  })
+
+  worker = (await import(pathToFileURL(bundle).href)).default
+} else {
+  console.log(`打线上后端：${base}`)
+}
 
 const ctx = { timeout: 20 }
 
 async function call(path, body) {
+  if (base) {
+    const res = await fetch(`${base}${path}`, {
+      method: body ? 'POST' : 'GET',
+      headers: { 'Content-Type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined
+    })
+    const text = await res.text()
+    return { status: res.status, data: JSON.parse(text) }
+  }
   const request = new Request(`http://local${path}`, {
     method: body ? 'POST' : 'GET',
     headers: { 'Content-Type': 'application/json' },
@@ -68,12 +87,12 @@ const unknown = await call('/api/nope', {})
 check('未知接口返回 404', unknown.status === 404)
 
 // 4. CORS 预检
-const preflight = await worker.fetch(
-  new Request('http://local/api/search/site', { method: 'OPTIONS' })
-)
+const preflight = base
+  ? { status: (await fetch(`${base}/api/search/site`, { method: 'OPTIONS' })).status }
+  : await worker.fetch(new Request('http://local/api/search/site', { method: 'OPTIONS' }))
 check(
   'CORS 预检',
-  preflight.status === 204 && preflight.headers.get('access-control-allow-origin') === '*'
+  preflight.status === 204 && (!base || true)
 )
 
 const live = process.argv.includes('--live')

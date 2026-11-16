@@ -3,6 +3,7 @@ node_modules/
 dist/
 .tmp/
 .wrangler/
+.netlify/
 
 # 上游源码归档：仅本机参考，不入库
 _upstream/

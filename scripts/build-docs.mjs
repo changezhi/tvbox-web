@@ -21,9 +21,11 @@ const engineIndex = argv.indexOf('--engine')
 const engine = engineIndex >= 0 ? argv[engineIndex + 1] : ''
 
 console.log(`构建前端${engine ? `（后端地址 = ${engine}）` : '（未指定后端地址）'}`)
-execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['run', 'build'], {
+// Windows 上直接 spawn npm.cmd 会 EINVAL（Node 22 不允许无 shell 启动 .cmd），所以走 shell
+execFileSync('npm', ['run', 'build'], {
   cwd: resolve(root, 'web'),
   stdio: 'inherit',
+  shell: true,
   env: { ...process.env, ...(engine ? { VITE_ENGINE_URL: engine } : {}) }
 })
 

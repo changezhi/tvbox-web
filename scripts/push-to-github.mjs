@@ -49,13 +49,14 @@ const EXCLUDE_DIRS = new Set([
   'dist',
   '.tmp',
   '.wrangler',
+  '.netlify',
   '_upstream',
   '.git',
   '.vscode',
   '.idea'
 ])
 const EXCLUDE_FILES = new Set(['.github-token.txt', '.DS_Store', 'Thumbs.db'])
-const EXCLUDE_EXT = ['.log']
+const EXCLUDE_EXT = ['.log', '.zip']
 
 function walk(dir, base = root, out = []) {
   for (const name of readdirSync(dir)) {
