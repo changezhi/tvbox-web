@@ -1,4 +1,4 @@
-# Netlify 配置：只用来承载抓取后端（函数），前端仍然在 GitHub Pages。
+# Netlify 配置：只用来承载抓取后端，前端仍然在 GitHub Pages。
 #
 # 为什么需要它：GitHub Pages 只能放静态文件，而抓取采集站必须有服务端代理
 # （跨域 + 编码嗅探 + 采集站不发 CORS 头）。这个 Netlify 站点只做那一层代理。
@@ -13,6 +13,10 @@
   command = "echo 'static site lives on GitHub Pages; nothing to build here'"
 
 # /api/* 全部转给同一个函数，路径原样透传（函数内部按 pathname 路由）
+#
+# 试过把同一个引擎放到 Edge Function（跑在离访问者更近的节点），但 netlify-cli 上传
+# edge function 时在本机会卡在 state=new 不动（连续两次，纯 functions 部署则秒过），
+# 所以暂不启用，仍走 Functions。详见 README「性能」一节。
 [[redirects]]
   from = "/api/*"
   to = "/.netlify/functions/api/:splat"

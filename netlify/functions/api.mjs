@@ -376,6 +376,8 @@ var src_default = {
             "/api/detail",
             "/api/site/test",
             "/api/latest",
+            "/api/list",
+            "/api/home",
             "/api/class/tree"
           ]
         });
@@ -447,6 +449,31 @@ var src_default = {
           if (!body.site) return json({ ok: false, error: "\u7F3A\u5C11\u7AD9\u70B9\u5B9A\u4E49" }, 400);
           const list = await classTreeOf(ctx, body.site);
           return json({ ok: true, list });
+        }
+        /**
+         * 首页内容位批量取数：一次请求拿回多行。
+         *
+         * 为什么要批：首页原本一行发一个请求，五行就是五次跨洋往返，
+         * 首屏要等两三轮 RTT 才填满。合并成一次之后，服务端内部并行拉取，
+         * 前端只付一次网络往返。单行失败不影响其它行（每行独立 try/catch）。
+         */
+        case "/api/home": {
+          const rows = body.rows ?? [];
+          if (!rows.length) return json({ ok: false, error: "\u7F3A\u5C11\u8981\u6293\u53D6\u7684\u884C" }, 400);
+          const limit = body.limit ?? 20;
+          const results = await Promise.all(
+            rows.map(async (row) => {
+              const key = row.key ?? `${row.site?.key ?? "?"}::${row.typeId ?? "latest"}`;
+              if (!row.site) return { key, ok: false, error: "\u7F3A\u5C11\u7AD9\u70B9\u5B9A\u4E49" };
+              try {
+                const list = await listOf(ctx, row.site, row.typeId, 1, limit);
+                return { key, ok: true, list };
+              } catch (err) {
+                return { key, ok: false, error: err.message || "\u6293\u53D6\u5931\u8D25" };
+              }
+            })
+          );
+          return json({ ok: true, rows: results });
         }
         default:
           return json({ ok: false, error: "\u672A\u77E5\u63A5\u53E3" }, 404);

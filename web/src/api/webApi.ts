@@ -417,6 +417,58 @@ async function fetchRowWithRetry(
   return withDeadline(retrying(), HOME_ROW_DEADLINE)
 }
 
+/**
+ * 一次请求把首页所有内容位取回来。
+ *
+ * 以前是「一行一个请求」，五行就是五次跨洋往返，首屏要等两三秒才填满。
+ * 现在合成一个 /api/home，服务端内部并行拉，前端只付一次往返；
+ * 批量里某一行失败，再退回单行重试（保留原来那套重试 + 硬时限的兜底）。
+ * 老版本后端没有这个接口时（404），也自动退回逐行模式。
+ */
+interface HomeRowSpec {
+  key: string
+  site: Site
+  typeId?: number | string
+}
+
+async function fetchHomeRows(
+  rows: HomeRowSpec[],
+  ctx: ReturnType<typeof engineContext>
+): Promise<Map<string, { list?: Vod[]; error?: string }>> {
+  const out = new Map<string, { list?: Vod[]; error?: string }>()
+
+  try {
+    const res = await post<{
+      ok: boolean
+      rows?: { key: string; ok: boolean; list?: Vod[]; error?: string }[]
+    }>(
+      '/api/home',
+      { rows: rows.map(({ key, site, typeId }) => ({ key, site, typeId })), ctx, limit: 20 },
+      (ctx.timeout + 6) * 1000
+    )
+    for (const row of res.rows ?? []) {
+      out.set(row.key, row.ok ? { list: row.list ?? [] } : { error: row.error || '抓取失败' })
+    }
+  } catch {
+    // 批量接口不可用（旧后端 / 网络问题）就走下面的逐行兜底
+  }
+
+  // 批量没覆盖到、或者标记失败的行，单独重试——站点的抖动不应该整行作废
+  await Promise.all(
+    rows
+      .filter((row) => !out.get(row.key)?.list)
+      .map(async (row) => {
+        try {
+          out.set(row.key, { list: await fetchRowWithRetry(row.site, row.typeId, ctx) })
+        } catch (err) {
+          out.set(row.key, { error: (err as Error).message })
+        }
+      })
+  )
+
+  return out
+}
+
 /* ------------------------------------------------------------------ *
  * 解析接口（网页版只保留「直链放行」，不做服务端换流）
  * ------------------------------------------------------------------ */
@@ -756,42 +808,49 @@ const api: DesktopApi = {
             site
           }))
 
-      const sections = await Promise.all(
-        rows.map(async ({ section, site }): Promise<HomeSection> => {
-          const key = `${section.site}::${section.typeId ?? 'latest'}`
-          if (!site) {
-            return {
-              key,
-              title: section.title,
-              origin: configured.length ? 'config' : 'default',
-              siteKey: section.site,
-              items: [],
-              error: `配置里写的影视源「${section.site}」不在当前已启用的源里`
-            }
-          }
-          try {
-            const res = await fetchRowWithRetry(site, section.typeId, ctx)
-            return {
-              key,
-              title: section.title,
-              origin: configured.length ? 'config' : 'default',
-              siteKey: site.key,
-              siteName: site.name,
-              items: res
-            }
-          } catch (err) {
-            return {
-              key,
-              title: section.title,
-              origin: configured.length ? 'config' : 'default',
-              siteKey: site.key,
-              siteName: site.name,
-              items: [],
-              error: (err as Error).message
-            }
-          }
-        })
+      const specs: (HomeRowSpec | null)[] = rows.map(({ section, site }) =>
+        site
+          ? { key: `${section.site}::${section.typeId ?? 'latest'}`, site, typeId: section.typeId }
+          : null
       )
+      const batched = await fetchHomeRows(
+        specs.filter((s): s is HomeRowSpec => Boolean(s)),
+        ctx
+      )
+
+      const sections = rows.map(({ section, site }, index): HomeSection => {
+        const key = `${section.site}::${section.typeId ?? 'latest'}`
+        if (!site) {
+          return {
+            key,
+            title: section.title,
+            origin: configured.length ? 'config' : 'default',
+            siteKey: section.site,
+            items: [],
+            error: `配置里写的影视源「${section.site}」不在当前已启用的源里`
+          }
+        }
+        const hit = batched.get(specs[index]?.key ?? key)
+        if (hit?.list) {
+          return {
+            key,
+            title: section.title,
+            origin: configured.length ? 'config' : 'default',
+            siteKey: site.key,
+            siteName: site.name,
+            items: hit.list
+          }
+        }
+        return {
+          key,
+          title: section.title,
+          origin: configured.length ? 'config' : 'default',
+          siteKey: site.key,
+          siteName: site.name,
+          items: [],
+          error: hit?.error ?? '该站点没有返回内容'
+        }
+      })
 
       const ttl = sections.some((s) => s.error) ? HOME_RETRY_TTL : HOME_TTL
       homeCache = { at: Date.now(), ttl, sections }

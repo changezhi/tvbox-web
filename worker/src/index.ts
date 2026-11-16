@@ -30,6 +30,8 @@ interface Payload {
   page?: number
   typeId?: number | string
   url?: string
+  /** /api/home 批量取内容位时用 */
+  rows?: { key?: string; site: Site; typeId?: number | string }[]
 }
 
 const json = (data: unknown, status = 200): Response =>
@@ -61,6 +63,8 @@ export default {
             '/api/detail',
             '/api/site/test',
             '/api/latest',
+            '/api/list',
+            '/api/home',
             '/api/class/tree'
           ]
         })
@@ -142,6 +146,34 @@ export default {
           if (!body.site) return json({ ok: false, error: '缺少站点定义' }, 400)
           const list = await classTreeOf(ctx, body.site)
           return json({ ok: true, list })
+        }
+
+        /**
+         * 首页内容位批量取数：一次请求拿回多行。
+         *
+         * 为什么要批：首页原本一行发一个请求，五行就是五次跨洋往返，
+         * 首屏要等两三轮 RTT 才填满。合并成一次之后，服务端内部并行拉取，
+         * 前端只付一次网络往返。单行失败不影响其它行（每行独立 try/catch）。
+         */
+        case '/api/home': {
+          const rows = body.rows ?? []
+          if (!rows.length) return json({ ok: false, error: '缺少要抓取的行' }, 400)
+
+          const limit = body.limit ?? 20
+          const results = await Promise.all(
+            rows.map(async (row) => {
+              const key = row.key ?? `${row.site?.key ?? '?'}::${row.typeId ?? 'latest'}`
+              if (!row.site) return { key, ok: false, error: '缺少站点定义' }
+              try {
+                const list = await listOf(ctx, row.site, row.typeId, 1, limit)
+                return { key, ok: true, list }
+              } catch (err) {
+                return { key, ok: false, error: (err as Error).message || '抓取失败' }
+              }
+            })
+          )
+
+          return json({ ok: true, rows: results })
         }
 
         default:

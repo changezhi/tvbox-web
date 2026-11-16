@@ -161,6 +161,29 @@ node scripts/smoke.mjs --live --base https://tvbox-engine.netlify.app
 会真的去打 5 个采集站，覆盖健康检查、参数校验、CORS 预检、站点连通性、聚合搜索、
 详情与线路拆分、最近更新、分类推荐，共 9 项断言。
 
+## 性能（为什么第一次会觉得慢）
+
+后端跑在 Netlify Functions，免费套餐把函数区域锁在 **us-east-2（美国俄亥俄）**，
+`PATCH /sites/{id}` 改 `functions_region` 会直接返回 422 `You cannot edit functions regions`。
+所以一次请求的链路是：上海 → 俄亥俄 → 国内采集站 → 俄亥俄 → 上海。
+
+实测（家宽，2026-11）：
+
+| 场景 | 改造前 | 改造后 |
+|---|---|---|
+| 首屏 5 行内容位 | 5 个请求，最后一行为 1.4–3.7 s | 1 个请求，**0.85–1.2 s**（冷启动首次约 3 s） |
+| 单站列表 `/api/list` | ~1.0 s | ~0.86 s |
+| 五个站并行搜索 | ~3.4 s | ~3.4 s（保持逐站回报进度，不做合并） |
+| 静态资源（GitHub Pages） | — | 首页 DCL 472 ms，1.1 MB JS 约 1.4 s |
+
+首屏之所以能快 3 倍，是因为新增了 `POST /api/home`：把「一行一个请求」改成一次批量，
+服务端内部并行拉取，前端只付一次往返；批量里某行失败仍会退回单行重试（保留重试 + 18 秒硬时限）。
+
+已尝试但放弃：把同一份引擎改跑 **Netlify Edge Function**（离访问者更近的节点）。
+`netlify-cli` 上传 edge function 时在本机会连续卡在 `state=new` 不动，
+而纯 functions 部署几十秒就过，所以维持 Functions 方案。
+如果之后拿到 Cloudflare 账号，`worker/` 那套可以直接 `wrangler deploy`，延迟会明显好于此。
+
 ## 目录结构
 
 ```
