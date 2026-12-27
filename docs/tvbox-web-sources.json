@@ -1,5 +1,14 @@
 {
   "name": "网页版实测可用源（11个苹果CMS）",
+  "home": {
+    "sections": [
+      { "title": "电影 · 最近更新", "site": "量子" },
+      { "title": "电影 · 动作片", "site": "量子", "typeId": 6 },
+      { "title": "电视剧 · 国产剧", "site": "量子", "typeId": 13 },
+      { "title": "动漫 · 日韩", "site": "量子", "typeId": 30 },
+      { "title": "综艺 · 大陆", "site": "暴風", "typeId": 46 }
+    ]
+  },
   "sites": [
     { "key": "电影天堂", "name": "电影天堂", "type": 3, "api": "https://api.dyttcj.com/api.php/provide/vod", "searchable": 1, "quickSearch": 1, "filterable": 1, "playerType": 2 },
     { "key": "量子", "name": "量子", "type": 3, "api": "https://lzzyapi.com/api.php/provide/vod/?ac=list", "searchable": 1, "quickSearch": 1, "filterable": 1, "playerType": 2 },
