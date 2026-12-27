@@ -99,15 +99,43 @@
   var JUNK_CHANNEL = /^(www\.|https?:|支持作者$)|^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}/i
 
   /**
+   * 转流代理地址。
+   *
+   * 地址栏带 ?proxy=https://xxx.workers.dev 打开一次就会记到本地，之后自动用。
+   * 没配代理时返回空串，走原来的「http 换 https」兜底。
+   */
+  var PROXY_DEFAULT = ''
+
+  function proxyBase() {
+    try {
+      var q = new URLSearchParams(location.search).get('proxy')
+      if (q) {
+        localStorage.setItem('tvboxweb.proxy', q)
+        return q.replace(/\/+$/, '')
+      }
+      var saved = localStorage.getItem('tvboxweb.proxy')
+      if (saved) return saved.replace(/\/+$/, '')
+    } catch (e) {}
+    return PROXY_DEFAULT
+  }
+
+  function viaProxy(url) {
+    return proxyBase() + '/p?u=' + encodeURIComponent(url)
+  }
+
+  /**
    * 这条线路在浏览器里能不能放。
    *
    * 站点是 https，http 的 m3u8 会被浏览器当混合内容拦掉（hls.js 走 fetch），
-   * 所以 https 页面下把 http 换成 https 再试：这批地方台、央视线路的同名域名
-   * 大多支持 https，换过去就能放；换不过去的靠「体检线路」标红隐藏。
+   * 而且不少直播服务器压根不给跳域许可。配了转流代理就把 http 线路整条交给
+   * 代理（播放列表里的分片也会被代理改写，一并变 https）；没配代理时退一步，
+   * 把 http 换成 https 再试。换不过去的靠「体检线路」标红隐藏。
    * 水印式的假频道（更新时间、作者推广）也一并滤掉。
    */
   function usable(item) {
-    if (HTTPS_PAGE && /^http:\/\//i.test(item.url)) item.url = item.url.replace(/^http:/i, 'https:')
+    if (HTTPS_PAGE && /^http:\/\//i.test(item.url)) {
+      item.url = proxyBase() ? viaProxy(item.url) : item.url.replace(/^http:/i, 'https:')
+    }
     if (JUNK_GROUP.test(item.group)) return false
     if (JUNK_CHANNEL.test(item.name)) return false
     return true
