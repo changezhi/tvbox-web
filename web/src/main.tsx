@@ -5,6 +5,7 @@ import App from './App'
 import { ensureFirstRun, installWebApi } from './api/webApi'
 import './styles/tokens.css'
 import './styles/global.css'
+import './styles/mobile.css'
 
 /**
  * 网页版的入口。

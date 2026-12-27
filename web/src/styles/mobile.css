@@ -1,0 +1,631 @@
+/* ==========================================================================
+   手机竖屏适配（<= 768px）：桌面端样式完全不变
+   ========================================================================== */
+
+@media (max-width: 768px) {
+  /* 16px 输入字号：避免 iOS Safari 聚焦时自动放大页面 */
+  input,
+  select,
+  textarea,
+  .search-box input {
+    font-size: 16px;
+  }
+
+  * {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* ---------- 骨架与底部 Tab 栏 ---------- */
+  .app-shell {
+    height: 100%;
+    height: 100dvh;
+  }
+
+  .sidebar,
+  .sidebar.collapsed {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    top: auto;
+    z-index: 50;
+    width: 100%;
+    height: calc(56px + env(safe-area-inset-bottom, 0px));
+    border-right: none;
+    border-top: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: saturate(180%) blur(12px);
+    transition: none;
+  }
+
+  .sidebar-brand,
+  .sidebar-foot {
+    display: none;
+  }
+
+  .sidebar-nav {
+    flex: none;
+    flex-direction: row;
+    justify-content: space-around;
+    gap: 0;
+    width: 100%;
+    height: 100%;
+    padding: 3px 2px env(safe-area-inset-bottom, 0px);
+    overflow: visible;
+  }
+
+  .sidebar .nav-item,
+  .sidebar.collapsed .nav-item {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+    height: 50px;
+    padding: 5px 1px;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 3px;
+    border-radius: var(--radius);
+    text-align: center;
+  }
+
+  .sidebar .nav-item.active {
+    background: var(--accent-soft);
+  }
+
+  .sidebar .nav-item .nav-icon {
+    width: auto;
+    line-height: 1;
+  }
+
+  .sidebar .nav-icon svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .sidebar .nav-label,
+  .sidebar.collapsed .nav-label {
+    display: block;
+    font-size: 10px;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+
+  .sidebar .nav-count {
+    display: none;
+  }
+
+  .page {
+    padding: 14px 12px calc(74px + env(safe-area-inset-bottom, 0px));
+    max-width: none;
+  }
+
+  .toast-wrap {
+    left: 12px;
+    right: 12px;
+    bottom: calc(66px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .toast {
+    min-width: 0;
+    max-width: none;
+    width: 100%;
+  }
+
+  /* ---------- 顶栏 ---------- */
+  .topbar {
+    height: 52px;
+    padding: 0 12px;
+    gap: 8px;
+  }
+
+  .topbar .search-box {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+  }
+
+  .topbar .search-box input {
+    height: 36px;
+    user-select: text;
+  }
+
+  .topbar .tag,
+  .topbar-spacer {
+    display: none;
+  }
+
+  .topbar .btn {
+    height: 36px;
+  }
+
+  /* ---------- 通用组件 ---------- */
+  .btn-sm {
+    height: 32px;
+  }
+
+  .page-head {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .page-title {
+    font-size: 20px;
+  }
+
+  .page-sub {
+    font-size: 12px;
+  }
+
+  .page-actions {
+    flex-wrap: wrap;
+    max-width: 100%;
+    gap: 6px;
+  }
+
+  .panel-head {
+    flex-wrap: wrap;
+    padding: 12px;
+    gap: 8px;
+  }
+
+  .panel-body,
+  .panel-body-pad {
+    padding: 12px;
+  }
+
+  .section {
+    margin-top: 18px;
+  }
+
+  .section-head {
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .section-head .section-title {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .section-head > .text-3,
+  .section-more {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: right;
+  }
+
+  .chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+
+  .chips::-webkit-scrollbar {
+    display: none;
+  }
+
+  .chips > .chip {
+    flex: 0 0 auto;
+  }
+
+  .chip {
+    height: 30px;
+    padding: 0 10px;
+  }
+
+  .filter-bar .search-box,
+  .filter-bar select.input {
+    width: 100% !important;
+  }
+
+  .filter-bar .grow {
+    display: none;
+  }
+
+  /* 列表行：第一行开关+标题，其余自动换到第二行，绝不横向溢出 */
+  .list-row {
+    flex-wrap: wrap;
+    padding: 12px;
+    gap: 8px;
+  }
+
+  .list-row-main {
+    flex: 1 1 calc(100% - 52px);
+  }
+
+  .list-row-title.site-name {
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+
+  .list-row > .field {
+    flex: 1 1 100% !important;
+  }
+
+  .health {
+    order: 3;
+  }
+
+  .list-row-actions {
+    order: 4;
+    margin-left: auto;
+  }
+
+  .form-row {
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .settings-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .section {
+    min-width: 0;
+  }
+
+  .form-row > .field {
+    flex: 1 1 100% !important;
+  }
+
+  .kv {
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    padding: 10px 12px;
+  }
+
+  .preset-row {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .preset-row > .tag {
+    display: none;
+  }
+
+  .first-run {
+    margin-top: 12px;
+  }
+
+  .first-run-title {
+    font-size: 21px;
+  }
+
+  .first-run-actions {
+    margin-top: 18px;
+  }
+
+  .first-run-actions .btn {
+    flex: 1;
+  }
+
+  .first-run-presets {
+    padding: 12px;
+  }
+
+  .empty {
+    padding: 48px 16px;
+  }
+
+  /* ---------- 首页与海报网格 ---------- */
+  .hero {
+    padding: 14px;
+    border-radius: var(--radius-l);
+    margin-bottom: 14px;
+  }
+
+  .hero-title {
+    font-size: 19px;
+  }
+
+  .hero-sub {
+    font-size: 12.5px;
+    line-height: 1.65;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .hero-actions .btn {
+    height: 34px;
+  }
+
+  .stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .stat {
+    padding: 10px 12px;
+  }
+
+  .stat-value {
+    font-size: 20px;
+  }
+
+  .stat-value small {
+    font-size: 11px;
+  }
+
+  .poster-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px 8px;
+    margin-top: 12px;
+  }
+
+  .vod-card {
+    gap: 6px;
+  }
+
+  .vod-card-title {
+    font-size: 12.5px;
+  }
+
+  .vod-card-remarks {
+    font-size: 11px;
+  }
+
+  .vod-card-tags {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+  }
+
+  .vod-card-tags .tag {
+    min-width: 0;
+  }
+
+  .home-row {
+    gap: 10px;
+  }
+
+  .home-row > * {
+    width: 110px;
+  }
+
+  .continue-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .continue-card {
+    padding: 6px;
+    gap: 6px;
+  }
+
+  .continue-poster {
+    width: 38px;
+  }
+
+  .continue-title {
+    font-size: 12px;
+  }
+
+  .continue-sub {
+    font-size: 11px;
+  }
+
+  .continue-play {
+    opacity: 1;
+  }
+
+  .cat-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+
+  .cat-card {
+    padding: 10px;
+  }
+
+  .cat-name {
+    font-size: 13.5px;
+  }
+
+  /* ---------- 详情页 ---------- */
+  .detail-head {
+    margin-bottom: 12px;
+  }
+
+  .detail-head .text-3 {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .detail-title-inline {
+    flex: 1;
+    min-width: 0;
+    max-width: none;
+    font-size: 14px;
+  }
+
+  .detail-hero {
+    gap: 12px;
+  }
+
+  .poster-detail {
+    width: 108px;
+    flex: 0 0 108px;
+    border-radius: var(--radius);
+  }
+
+  .detail-info {
+    gap: 8px;
+  }
+
+  .detail-title {
+    font-size: 18px;
+  }
+
+  .detail-score {
+    font-size: 16px;
+  }
+
+  .detail-crew {
+    font-size: 12px;
+    max-height: 36px;
+    overflow: hidden;
+  }
+
+  .detail-desc {
+    font-size: 12px;
+    max-height: 58px;
+  }
+
+  .detail-actions {
+    gap: 8px;
+  }
+
+  .detail-actions .btn {
+    height: 34px;
+  }
+
+  .detail-actions > .text-3 {
+    flex-basis: 100%;
+    font-size: 11px;
+  }
+
+  .source-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .episode-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .episode {
+    padding: 8px 6px;
+  }
+
+  /* ---------- 播放页：播放器在上，选集与片源在下 ---------- */
+  .page-player {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+
+  .player-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .player-stage {
+    border-radius: var(--radius);
+  }
+
+  .player-bar {
+    gap: 6px;
+  }
+
+  .player-bar .btn {
+    height: 32px;
+    padding: 0 9px;
+  }
+
+  .player-side {
+    padding: 10px;
+    gap: 10px;
+  }
+
+  .player-episodes {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    max-height: 300px;
+  }
+
+  /* ---------- 电视直播：分组横向滑动，频道三列 ---------- */
+  .live-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .live-groups {
+    position: static;
+    max-height: none;
+    padding: 8px;
+    gap: 8px;
+  }
+
+  .live-group-list {
+    flex-direction: row;
+    overflow-x: auto;
+    gap: 6px;
+  }
+
+  .live-group {
+    width: auto;
+    flex: 0 0 auto;
+    height: 30px;
+    padding: 6px 10px;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: #fff;
+  }
+
+  .live-group.active {
+    border-color: var(--accent-border);
+  }
+
+  .live-group-count {
+    display: none;
+  }
+
+  .live-channels {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .live-channel {
+    padding: 8px 6px;
+    font-size: 12px;
+    justify-content: center;
+  }
+
+  .live-channel-name {
+    flex: 0 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .live-channel-lines {
+    display: none;
+  }
+
+  /* ---------- 收藏与历史 ---------- */
+  .history-row {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .history-main {
+    flex: 1 1 calc(100% - 62px);
+  }
+
+  .history-progress-track {
+    width: 96px;
+  }
+
+  .history-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .ai-head {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .ai-hint {
+    flex-wrap: wrap;
+  }
+}

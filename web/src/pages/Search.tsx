@@ -43,11 +43,13 @@ export function Search(): JSX.Element {
   }, [wdParam, usable.length, runSearch])
 
   // 目录是懒加载的：第一次进没有关键词的页面时拉一次，之后复用
+  // 失败（如网页版未开放分类浏览）只提示一次，避免 categoriesLoading 变化反复触发
+  const catTried = useRef(false)
   useEffect(() => {
-    if (wdParam) return
-    if (categories.length || categoriesLoading) return
+    if (wdParam || catTried.current) return
+    catTried.current = true
     void loadCategories()
-  }, [wdParam, categories.length, categoriesLoading, loadCategories])
+  }, [wdParam, loadCategories])
 
   // 从「搜索结果」切回「分类目录」时把上一次的搜索结果收掉
   const hadWd = useRef('')
