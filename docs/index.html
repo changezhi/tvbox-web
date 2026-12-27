@@ -18,5 +18,19 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      /* 兜底：不支持 :has() 的浏览器直接把「开发里程碑」所在的 section 摘掉 */
+      (function () {
+        function hide() {
+          var list = document.querySelectorAll('.milestones')
+          for (var i = 0; i < list.length; i++) {
+            var box = list[i].closest('.section')
+            if (box) box.style.display = 'none'
+          }
+        }
+        hide()
+        new MutationObserver(hide).observe(document.body, { childList: true, subtree: true })
+      })()
+    </script>
   </body>
 </html>
