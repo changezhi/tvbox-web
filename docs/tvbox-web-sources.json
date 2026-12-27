@@ -4,7 +4,14 @@
     "sections": [
       { "title": "电影 · 最近更新", "site": "量子" },
       { "title": "电影 · 动作片", "site": "量子", "typeId": 6 },
+      { "title": "电影 · 喜剧片", "site": "量子", "typeId": 7 },
+      { "title": "电影 · 爱情片", "site": "量子", "typeId": 8 },
+      { "title": "电影 · 科幻片", "site": "量子", "typeId": 9 },
+      { "title": "电影 · 恐怖片", "site": "量子", "typeId": 10 },
       { "title": "电视剧 · 国产剧", "site": "量子", "typeId": 13 },
+      { "title": "电视剧 · 香港剧", "site": "量子", "typeId": 14 },
+      { "title": "电视剧 · 韩国剧", "site": "量子", "typeId": 15 },
+      { "title": "电视剧 · 欧美剧", "site": "量子", "typeId": 16 },
       { "title": "动漫 · 日韩", "site": "量子", "typeId": 30 },
       { "title": "综艺 · 大陆", "site": "暴風", "typeId": 46 }
     ]
