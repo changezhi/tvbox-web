@@ -12,9 +12,9 @@
       content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http: https:; media-src 'self' data: blob: http: https:; connect-src 'self' data: blob: http: https: ws: wss:; font-src 'self' data:;"
     />
     <title>TVBox Desktop</title>
+    <style>/* 隐藏首页底部「开发里程碑」区域 */ .section:has(.milestones){display:none!important}</style>
     <script type="module" crossorigin src="./assets/index-CmE0aVfp.js"></script>
     <link rel="stylesheet" crossorigin href="./assets/index-DxsRapmt.css">
-    <style>/* 隐藏首页底部「开发里程碑」区域 */ .section:has(.milestones){display:none!important}</style>
   </head>
   <body>
     <div id="root"></div>
@@ -32,5 +32,7 @@
         new MutationObserver(hide).observe(document.body, { childList: true, subtree: true })
       })()
     </script>
+    <!-- 分类浏览补丁：把打包产物里「首版暂未开放」的占位换成真实现 -->
+    <script defer src="./assets/category-patch.js"></script>
   </body>
 </html>
