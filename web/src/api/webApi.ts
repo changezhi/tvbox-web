@@ -21,14 +21,12 @@ import type {
   SearchResponse,
   Site,
   SiteSearchResult,
-  SourcePresetInfo,
   TestResult,
   Vod,
   VodDetail
 } from '@shared/types'
 import { parseConfig } from '@shared/config'
 import { normalizeName } from '@/utils/normalize'
-import presetConfig from './public-sources.json'
 import type { DesktopApi } from './types'
 
 /* ------------------------------------------------------------------ *
@@ -42,8 +40,7 @@ const KEY = {
   overrides: 'tvboxweb.site-overrides',
   library: 'tvboxweb.library',
   parses: 'tvboxweb.parses',
-  engine: 'tvboxweb.engine',
-  presetInstalled: 'tvboxweb.preset-installed'
+  engine: 'tvboxweb.engine'
 } as const
 
 function readJson<T>(key: string, fallback: T): T {
@@ -701,7 +698,6 @@ const api: DesktopApi = {
       }
       const list = [...readSources().filter((s) => s.url !== input.url), summarizeSource(source, parsed)]
       writeSources(list)
-      localStorage.setItem(KEY.presetInstalled, '1')
       return list[0]
     },
 
@@ -762,44 +758,13 @@ const api: DesktopApi = {
       return pickFile()
     },
 
+    // 站点不内置任何推荐订阅：每个访客默认看到空列表，订阅只能自己导入
     async presets() {
-      const parsed = parseConfig(presetConfig, { sourceId: 'preset', sourceName: '公开可用源' })
-      return [
-        {
-          id: 'public-cms',
-          name: parsed.name,
-          desc: '实测存活的公开苹果CMS 采集接口（非凡 / 量子 / 电影天堂 / 光速 / 素博），失效后可在「影视源」里测试并删掉',
-          siteCount: parsed.sites.length,
-          liveCount: parsed.lives.length
-        }
-      ]
+      return []
     },
 
-    async addPreset(id) {
-      if (id !== 'public-cms') throw new Error('未知的内置订阅')
-      const existing = readSources().find((s) => s.url === 'preset://public-cms')
-      if (existing) return existing
-      const sourceId = newId()
-      const parsed = parseConfig(presetConfig, {
-        sourceId,
-        sourceName: '公开可用源（苹果CMS 采集站）'
-      })
-      const source: ConfigSource = {
-        id: sourceId,
-        name: parsed.name,
-        url: 'preset://public-cms',
-        kind: 'file',
-        enabled: true,
-        lastSync: 0,
-        siteCount: 0,
-        liveCount: 0,
-        parseCount: 0,
-        raw: presetConfig
-      }
-      const saved = summarizeSource(source, parsed)
-      writeSources([...readSources(), saved])
-      localStorage.setItem(KEY.presetInstalled, '1')
-      return saved
+    async addPreset() {
+      throw new Error('本站不提供内置订阅，请导入自己的订阅地址')
     }
   },
 
@@ -1233,32 +1198,6 @@ const api: DesktopApi = {
       throw new Error('网页版首版未启用 AI 剧情总结')
     }
   }
-}
-
-/** 首次访问自动装好内置订阅，开箱就能搜到片（与桌面端的首启行为一致） */
-export function ensureFirstRun(): void {
-  if (readSources().length > 0) return
-  if (localStorage.getItem(KEY.presetInstalled)) return
-  const sourceId = 'preset-public-cms'
-  const parsed = parseConfig(presetConfig, { sourceId, sourceName: '公开可用源（苹果CMS 采集站）' })
-  writeSources([
-    summarizeSource(
-      {
-        id: sourceId,
-        name: parsed.name,
-        url: 'preset://public-cms',
-        kind: 'file',
-        enabled: true,
-        lastSync: 0,
-        siteCount: 0,
-        liveCount: 0,
-        parseCount: 0,
-        raw: presetConfig
-      },
-      parsed
-    )
-  ])
-  localStorage.setItem(KEY.presetInstalled, '1')
 }
 
 export function installWebApi(): void {

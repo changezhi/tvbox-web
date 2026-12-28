@@ -15,13 +15,10 @@ export function Settings(): JSX.Element {
   const refreshAll = useApp((s) => s.refreshAll)
   const updateSettings = useApp((s) => s.updateSettings)
   const notify = useApp((s) => s.notify)
-  const presets = useApp((s) => s.presets)
-  const addPreset = useApp((s) => s.addPreset)
 
   const [name, setName] = useState('')
   const [url, setUrl] = useState('')
   const [adding, setAdding] = useState(false)
-  const [addingPreset, setAddingPreset] = useState('')
   const [editing, setEditing] = useState<{ id: string; name: string; url: string } | null>(null)
 
   async function add(): Promise<void> {
@@ -94,7 +91,7 @@ export function Settings(): JSX.Element {
           <div className="section-head">
             <div className="section-title">配置源</div>
             <div className="section-more">
-              支持 TVBox 标准 JSON 与本项目的 tvbox-desktop/1 简洁格式
+              支持 TVBox 标准 JSON 与本项目的 tvbox-desktop/1 简洁格式 · 订阅只保存在本机浏览器
             </div>
           </div>
 
@@ -110,7 +107,7 @@ export function Settings(): JSX.Element {
                 />
               </div>
               <div className="field grow">
-                <label>订阅地址 / 本地文件路径</label>
+                <label>私有订阅地址 / 本地文件路径</label>
                 <input
                   className="input"
                   value={url}
@@ -129,41 +126,6 @@ export function Settings(): JSX.Element {
               </button>
             </div>
           </div>
-
-          {presets.length ? (
-            <div className="panel" style={{ marginTop: 12 }}>
-              <div className="panel-body-pad">
-                <div className="field-hint" style={{ marginBottom: 8 }}>
-                  内置推荐订阅（默认不启用，点「添加」才会写进你的配置源）
-                </div>
-                {presets.map((preset) => (
-                  <div className="preset-row" key={preset.id}>
-                    <div className="grow">
-                      <div className="list-row-title">{preset.name}</div>
-                      <div className="list-row-sub">{preset.desc}</div>
-                    </div>
-                    <span className="tag tag-outline">
-                      {preset.siteCount} 个站点
-                      {preset.liveCount ? ` · ${preset.liveCount} 个直播源` : ''}
-                    </span>
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      disabled={addingPreset === preset.id}
-                      onClick={async () => {
-                        setAddingPreset(preset.id)
-                        await addPreset(preset.id)
-                        setAddingPreset('')
-                      }}
-                    >
-                      {addingPreset === preset.id ? <span className="spin" /> : <Icon name="plus" size={13} />}
-                      添加
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ) : null}
 
           <div className="panel" style={{ marginTop: 12 }}>
             <div className="list">

@@ -59,11 +59,33 @@ export default function App(): JSX.Element {
   )
 }
 
-/** 首次启动：还没有任何配置源，直接引导到配置页而不是给一个空壳 */
+/** 首次启动：还没有任何配置源。站点不内置任何影视源，这里只提供「导入自己的订阅」入口 */
 function FirstRun(): JSX.Element {
-  const presets = useApp((s) => s.presets)
-  const addPreset = useApp((s) => s.addPreset)
-  const [busy, setBusy] = useState('')
+  const notify = useApp((s) => s.notify)
+  const refreshAll = useApp((s) => s.refreshAll)
+  const syncSource = useApp((s) => s.syncSource)
+  const [url, setUrl] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function importSubscription(): Promise<void> {
+    const value = url.trim()
+    if (!value) {
+      notify('请先粘贴订阅地址', 'warn')
+      return
+    }
+    setBusy(true)
+    try {
+      const created = await window.api.sources.add({ url: value, kind: 'url' })
+      setUrl('')
+      await refreshAll()
+      notify(`已导入「${created.name}」，正在拉取配置…`, 'success')
+      await syncSource(created.id)
+    } catch (err) {
+      notify((err as Error).message, 'danger')
+    } finally {
+      setBusy(false)
+    }
+  }
 
   return (
     <div className="page">
@@ -71,8 +93,8 @@ function FirstRun(): JSX.Element {
         <div className="first-run-logo">T</div>
         <h1 className="first-run-title">欢迎使用 TVBox Desktop</h1>
         <p className="first-run-desc">
-          这是一个纯白极简的 Windows 影视聚合客户端。软件本身不提供任何内容，
-          请先添加一个 JSON 配置源（订阅地址或本地配置文件），之后即可聚合搜索、多线路选集播放。
+          本站只是一个影视聚合页面，本身不内置任何影视源，所以陌生人打开时影视源列表是空的。
+          只有填入你自己的私有订阅地址后，才会加载影片并可以搜索、多线路选集播放；订阅只保存在本机浏览器，不会上传。
         </p>
         <div className="first-run-actions">
           <NavLink to="/settings" className="btn btn-primary">
@@ -83,36 +105,29 @@ function FirstRun(): JSX.Element {
           </NavLink>
         </div>
 
-        {presets.length ? (
-          <div className="first-run-presets">
-            <div className="first-run-presets-title">或者一键添加内置推荐订阅</div>
-            {presets.map((preset) => (
-              <div className="preset-row" key={preset.id}>
-                <div className="grow">
-                  <div className="list-row-title">{preset.name}</div>
-                  <div className="list-row-sub">{preset.desc}</div>
-                </div>
-                <span className="tag tag-outline">
-                  {preset.siteCount} 个站点
-                  {preset.liveCount ? ` · ${preset.liveCount} 个直播源` : ''}
-                </span>
-                <button
-                  type="button"
-                  className="btn btn-sm btn-primary"
-                  disabled={busy === preset.id}
-                  onClick={async () => {
-                    setBusy(preset.id)
-                    await addPreset(preset.id)
-                    setBusy('')
-                  }}
-                >
-                  {busy === preset.id ? <span className="spin" /> : <Icon name="plus" size={13} />}
-                  添加
-                </button>
-              </div>
-            ))}
+        <div className="first-run-presets">
+          <div className="first-run-presets-title">导入私有订阅（仅保存在本机浏览器，别人看不到）</div>
+          <div className="hstack">
+            <input
+              className="input grow"
+              placeholder="粘贴你的订阅地址 https://…/tvbox.json"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') void importSubscription()
+              }}
+            />
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={busy || !url.trim()}
+              onClick={() => void importSubscription()}
+            >
+              {busy ? <span className="spin" /> : <Icon name="plus" size={13} />}
+              导入
+            </button>
           </div>
-        ) : null}
+        </div>
 
         <div className="first-run-steps">
           <div className="first-run-step">

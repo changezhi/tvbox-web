@@ -9,9 +9,13 @@ export function TopBar(): JSX.Element {
   const info = useApp((s) => s.info)
   const syncAll = useApp((s) => s.syncAll)
   const syncing = useApp((s) => s.syncing)
+  const theme = useApp((s) => s.settings?.theme ?? 'system')
+  const updateSettings = useApp((s) => s.updateSettings)
 
   const [keyword, setKeyword] = useState('')
   const busy = Object.keys(syncing).length > 0
+  const dark =
+    theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
 
   // 从搜索页返回时把关键词带回输入框
   useEffect(() => {
@@ -44,6 +48,16 @@ export function TopBar(): JSX.Element {
       </div>
 
       <div className="topbar-spacer" />
+
+      <button
+        type="button"
+        className="btn btn-ghost btn-icon"
+        title={dark ? '切换到浅色主题' : '切换到深色主题'}
+        aria-label={dark ? '切换到浅色主题' : '切换到深色主题'}
+        onClick={() => void updateSettings({ theme: dark ? 'light' : 'dark' })}
+      >
+        <Icon name={dark ? 'sun' : 'moon'} size={16} />
+      </button>
 
       <button
         type="button"
