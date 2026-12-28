@@ -186,13 +186,6 @@
   letter-spacing: -0.02em;
 }
 
-.hero-sub {
-  margin-top: 6px;
-  color: var(--text-2);
-  line-height: 1.75;
-  max-width: 720px;
-}
-
 .hero-actions {
   margin-top: var(--gap-l);
   display: flex;
