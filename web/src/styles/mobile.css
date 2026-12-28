@@ -96,7 +96,7 @@
   }
 
   .page {
-    padding: 14px 12px calc(74px + env(safe-area-inset-bottom, 0px));
+    padding: 10px 10px calc(70px + env(safe-area-inset-bottom, 0px));
     max-width: none;
   }
 
@@ -177,12 +177,16 @@
   }
 
   .section {
-    margin-top: 18px;
+    margin-top: 14px;
   }
 
   .section-head {
     gap: 8px;
-    margin-bottom: 10px;
+    margin-bottom: 8px;
+  }
+
+  .section-title {
+    font-size: 14px;
   }
 
   .section-head .section-title {
@@ -314,44 +318,60 @@
   }
 
   /* ---------- 首页与海报网格 ---------- */
+  /* 手机端收起大段介绍文字，标题 + 2×2 小按钮，统计压成一行四格 */
   .hero {
-    padding: 14px;
+    padding: 12px;
     border-radius: var(--radius-l);
-    margin-bottom: 14px;
+    margin-bottom: 10px;
   }
 
   .hero-title {
-    font-size: 19px;
+    font-size: 17px;
   }
 
   .hero-sub {
-    font-size: 12.5px;
-    line-height: 1.65;
-    display: -webkit-box;
-    -webkit-line-clamp: 3;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
+    display: none;
+  }
+
+  .hero-actions {
+    margin-top: 10px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
   }
 
   .hero-actions .btn {
-    height: 34px;
+    height: 32px;
+    padding: 0 8px;
+    font-size: 12px;
+    white-space: nowrap;
   }
 
   .stat-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
   }
 
   .stat {
-    padding: 10px 12px;
+    padding: 8px 6px;
+    border-radius: var(--radius);
+    text-align: center;
+  }
+
+  .stat-label {
+    font-size: 10.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .stat-value {
-    font-size: 20px;
+    font-size: 17px;
+    margin-top: 1px;
   }
 
   .stat-value small {
-    font-size: 11px;
+    display: none;
   }
 
   .poster-grid {
