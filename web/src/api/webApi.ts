@@ -95,7 +95,18 @@ function writeSettings(patch: Partial<AppSettings>): AppSettings {
   return next
 }
 
-const readSources = (): ConfigSource[] => readJson<ConfigSource[]>(KEY.sources, [])
+// 旧版曾自动给访客装过内置源（preset://public-cms）：读到就丢弃，保证老访客打开也是空列表
+const readSources = (): ConfigSource[] => {
+  const list = readJson<ConfigSource[]>(KEY.sources, [])
+  const kept = list.filter((s) => !s.url.startsWith('preset://'))
+  if (kept.length !== list.length) writeJson(KEY.sources, kept)
+  try {
+    localStorage.removeItem('tvboxweb.preset-installed')
+  } catch {
+    /* 隐私模式：看不到 localStorage 就按空列表处理 */
+  }
+  return kept
+}
 const writeSources = (list: ConfigSource[]): void => writeJson(KEY.sources, list)
 
 interface SiteOverride {
