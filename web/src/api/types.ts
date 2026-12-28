@@ -25,6 +25,7 @@ import type {
   Site,
   SourcePresetInfo,
   TestResult,
+  Vod,
   VodDetail
 } from '@shared/types'
 
@@ -77,6 +78,7 @@ export interface DesktopApi {
   }
   home: {
     sections: (force?: boolean) => Promise<HomeSection[]>
+    latest: (siteKey: string) => Promise<Vod[]>
   }
   live: {
     load: (force?: boolean) => Promise<LiveResult>

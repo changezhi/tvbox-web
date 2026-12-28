@@ -617,6 +617,18 @@ function GeneralSettings({ settings, onPatch }: GeneralProps): JSX.Element {
               <option value="comfortable">宽松</option>
             </select>
           </div>
+          <div className="field">
+            <label>主题</label>
+            <select
+              className="input"
+              value={draft.theme}
+              onChange={(e) => setDraft({ ...draft, theme: e.target.value as AppSettings['theme'] })}
+            >
+              <option value="light">浅色</option>
+              <option value="dark">深色（黑色）</option>
+              <option value="system">跟随系统</option>
+            </select>
+          </div>
           <div className="field" style={{ flex: '0 0 140px' }}>
             <label>强调色</label>
             <div className="hstack">

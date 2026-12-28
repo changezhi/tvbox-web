@@ -9,6 +9,8 @@
   --bg-2: #f7f8fa;
   --bg-3: #f1f3f5;
   --bg-hover: #f7f8fa;
+  /* 卡片 / 输入框 / 按钮等表面 */
+  --surface: #ffffff;
 
   /* 边框与分割 */
   --border: #eceef2;
@@ -19,6 +21,12 @@
   --text-2: #646a73;
   --text-3: #8f959e;
   --text-4: #b8bcc3;
+
+  /* 半透明顶栏 / 开关轨道 / 滚动条 */
+  --topbar-bg: rgba(255, 255, 255, 0.86);
+  --switch-track: #d9dde4;
+  --scrollbar: #e0e3e9;
+  --scrollbar-hover: #c9ced8;
 
   /* 强调色（设置里可改） */
   --accent: #2563eb;
@@ -87,4 +95,48 @@
   --gap-l: 20px;
   --gap-xl: 28px;
   --poster-min: 168px;
+}
+
+/* 深色（黑色）主题：组件样式继续读上面的 token，这里只换一套取值 */
+:root[data-theme='dark'] {
+  --bg: #16181d;
+  --bg-2: #1f2229;
+  --bg-3: #2a2e37;
+  --bg-hover: #1f2229;
+  --surface: #1f2229;
+
+  --border: #2a2e37;
+  --border-strong: #3a3f49;
+
+  --text: #e8eaee;
+  --text-2: #a7adb8;
+  --text-3: #7e8590;
+  --text-4: #5b616b;
+
+  --accent-soft: #1c2b45;
+  --accent-border: #2c4266;
+
+  --success-soft: #14301f;
+  --warn-soft: #3a2712;
+  --danger-soft: #3a1d1d;
+
+  --topbar-bg: rgba(22, 24, 29, 0.86);
+  --switch-track: #3a3f49;
+  --scrollbar: #3a3f49;
+  --scrollbar-hover: #4a505c;
+
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-2: 0 4px 12px rgba(0, 0, 0, 0.35);
+  --shadow-3: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.5);
+}
+
+:root[data-theme='dark'] .banner-info {
+  color: #93c5fd;
+}
+:root[data-theme='dark'] .banner-warn {
+  color: #fbbf24;
+}
+:root[data-theme='dark'] .banner-danger {
+  color: #f87171;
 }

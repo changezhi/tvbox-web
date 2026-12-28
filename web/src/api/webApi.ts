@@ -1,6 +1,8 @@
 import type {
   AppInfo,
   AppSettings,
+  CategoryBucket,
+  CategoryPage,
   ConfigSource,
   FavoriteItem,
   HistoryGroup,
@@ -75,6 +77,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   filterCommentary: true,
   externalPlayer: {},
   window: { width: 1200, height: 800 },
+  theme: 'system',
   ai: { apiKey: '', model: 'deepseek-flash', baseUrl: '' }
 }
 
@@ -497,6 +500,151 @@ const emptyStat = (): ParseInfo['stat'] => ({ ok: 0, fail: 0, lastOk: 0, lastMs:
  * 实施
  * ------------------------------------------------------------------ */
 
+/* ------------------------------------------------------------------ *
+ * 分类浏览
+ * 后端已经能读站点分类（/api/class/tree）和一页列表（/api/list），
+ * 这里把两个接口拼成「大类 → 子分类 → 列表」，并做跨站归并。
+ * ------------------------------------------------------------------ */
+
+/** 各站叫法归一 */
+const CATEGORY_ALIAS: Record<string, string> = {
+  韩国剧: '韩剧',
+  欧美剧: '美剧',
+  日本剧: '日剧',
+  香港剧: '港剧',
+  台湾剧: '台剧',
+  内地综艺: '大陆综艺',
+  记录片: '纪录片',
+  国产动画: '国产动漫',
+  日韩动画: '日韩动漫',
+  欧美动画: '欧美动漫'
+}
+
+/** 叶子分类名 → 大类；认不出来的就不归到任何大类 */
+function bucketOf(name: string): string | null {
+  // 解说 / 预告是二创短片，不放进目录
+  if (/解说|预告/.test(name)) return null
+  // 「喜剧片」「剧情片」里也有「剧」字，所以必须先判电影再判剧
+  if (/动漫|动画|番剧|漫剧/.test(name)) return '动漫'
+  if (/综艺/.test(name)) return '综艺'
+  if (/电影|片/.test(name)) return '电影'
+  if (/剧/.test(name)) return '电视剧'
+  return null
+}
+
+const BUCKET_ORDER = ['电影', '电视剧', '综艺', '动漫']
+
+interface ClassItem {
+  id: string
+  name: string
+  pid: string
+}
+
+let categoryCache: { at: number; buckets: CategoryBucket[] } | null = null
+
+async function fetchClassTree(site: Site): Promise<ClassItem[]> {
+  const data = await post<{ list: ClassItem[] }>('/api/class/tree', { site, ctx: engineContext() })
+  return (Array.isArray(data?.list) ? data.list : [])
+    .map((c) => ({
+      id: String(c.id ?? ''),
+      name: String(c.name ?? '').trim(),
+      pid: String(c.pid ?? '0')
+    }))
+    .filter((c) => c.id && c.name)
+}
+
+function buildBuckets(trees: { site: Site; classes: ClassItem[] }[]): CategoryBucket[] {
+  // 大类 → 子分类 → 站点 → 该站点在这个子分类下的分类 id
+  const acc = new Map<string, Map<string, Map<string, { siteName: string; ids: string[] }>>>()
+  for (const { site, classes } of trees) {
+    if (!classes.length) continue
+    const parentIds = new Set(classes.map((c) => c.pid).filter((p) => p && p !== '0'))
+    const hasChild = classes.some((c) => parentIds.has(c.id))
+    // 有层级时只取叶子：父分类很多站点查不到数据
+    const leaves = hasChild ? classes.filter((c) => !parentIds.has(c.id)) : classes
+    for (const leaf of leaves) {
+      const bucket = bucketOf(leaf.name)
+      if (!bucket) continue
+      const subName = CATEGORY_ALIAS[leaf.name] ?? leaf.name
+      let subs = acc.get(bucket)
+      if (!subs) {
+        subs = new Map()
+        acc.set(bucket, subs)
+      }
+      let bySite = subs.get(subName)
+      if (!bySite) {
+        bySite = new Map()
+        subs.set(subName, bySite)
+      }
+      const entry = bySite.get(site.key) ?? { siteName: site.name, ids: [] }
+      if (!entry.ids.includes(leaf.id)) entry.ids.push(leaf.id)
+      bySite.set(site.key, entry)
+    }
+  }
+
+  const out: CategoryBucket[] = []
+  for (const bucket of BUCKET_ORDER) {
+    const subs = acc.get(bucket)
+    if (!subs?.size) continue
+    out.push({
+      name: bucket,
+      subs: [...subs.entries()].map(([name, bySite]) => ({
+        name,
+        sites: [...bySite.entries()].map(([siteKey, v]) => ({
+          siteKey,
+          siteName: v.siteName,
+          typeIds: v.ids
+        }))
+      }))
+    })
+  }
+  return out
+}
+
+async function ensureCategories(force = false): Promise<CategoryBucket[]> {
+  if (!force && categoryCache && Date.now() - categoryCache.at < 10 * 60_000) {
+    return categoryCache.buckets
+  }
+  const sites = collectSites().filter(
+    (s) => s.enabled && !s.unsupported && s.api && (s.type === 3 || s.type === 4)
+  )
+  const trees = await Promise.all(
+    sites.slice(0, 12).map(async (site) => {
+      try {
+        return { site, classes: await fetchClassTree(site) }
+      } catch {
+        // 单个站点读不出分类不影响整体目录
+        return { site, classes: [] as ClassItem[] }
+      }
+    })
+  )
+  const buckets = buildBuckets(trees)
+  categoryCache = { at: Date.now(), buckets }
+  return buckets
+}
+
+/** 某站点在某几个分类 id 上的一页（多个 id 时合并去重） */
+async function browseOne(site: Site, typeIds: string[], page: number): Promise<Vod[]> {
+  const out: Vod[] = []
+  const seen = new Set<string>()
+  for (const id of typeIds.length ? typeIds : ['']) {
+    const data = await post<{ list: Vod[] }>('/api/list', {
+      site,
+      typeId: id || undefined,
+      page,
+      limit: 30,
+      ctx: engineContext()
+    })
+    for (const v of Array.isArray(data?.list) ? data.list : []) {
+      const key = String(v.vod_id)
+      if (seen.has(key)) continue
+      seen.add(key)
+      out.push({ ...v, siteKey: site.key, siteName: site.name })
+    }
+  }
+  return out
+}
+
 const api: DesktopApi = {
   async info(): Promise<AppInfo> {
     return {
@@ -766,14 +914,79 @@ const api: DesktopApi = {
 
   category: {
     async list() {
-      throw new Error('网页版首版暂未开放分类浏览，请用顶部搜索框查找影片')
+      const buckets = await ensureCategories(true)
+      if (!buckets.length) {
+        throw new Error('没有读到分类目录：请先在「影视源」页启用几个苹果CMS站点并测试通过')
+      }
+      return buckets
     },
-    async browse() {
-      throw new Error('网页版首版暂未开放分类浏览，请用顶部搜索框查找影片')
+    async browse(bucket, sub = '', page = 1) {
+      const buckets = await ensureCategories()
+      const target = buckets.find((b) => b.name === bucket)
+      if (!target) throw new Error(`没有读到「${bucket}」这个分类，先到「影视源」页测一下站点`)
+      const picked = sub ? target.subs.filter((s) => s.name === sub) : target.subs
+      if (!picked.length) throw new Error(`「${bucket}」下没有「${sub}」这个子分类`)
+
+      // 「全部」= 该大类下每个子分类都查一遍；子分类多时只取前 8 个，避免一次发太多请求
+      const grouped = new Map<string, { siteName: string; ids: string[] }>()
+      for (const s of picked.slice(0, 8)) {
+        for (const cs of s.sites) {
+          const g = grouped.get(cs.siteKey)
+          if (!g) grouped.set(cs.siteKey, { siteName: cs.siteName, ids: [...cs.typeIds] })
+          else for (const id of cs.typeIds) if (!g.ids.includes(id)) g.ids.push(id)
+        }
+      }
+
+      const results = await Promise.all(
+        [...grouped.entries()].map(async ([siteKey, g]): Promise<SiteSearchResult> => {
+          const started = Date.now()
+          try {
+            const list = await browseOne(findSite(siteKey), g.ids, page)
+            return {
+              siteKey,
+              siteName: g.siteName,
+              ok: true,
+              ms: Date.now() - started,
+              message: list.length ? `找到 ${list.length} 条` : '这一页没有数据',
+              list
+            }
+          } catch (err) {
+            return {
+              siteKey,
+              siteName: g.siteName,
+              ok: false,
+              ms: Date.now() - started,
+              message: (err as Error).message,
+              list: []
+            }
+          }
+        })
+      )
+      results.sort((a, b) => Number(b.ok) - Number(a.ok) || a.ms - b.ms)
+
+      const total = results.reduce((n, r) => n + r.list.length, 0)
+      // 后端不返回总页数，用「这一页还有没有内容」来判断后面还有没有
+      return { page, pageCount: total ? page + 5 : page, bucket, sub, results }
     }
   },
 
   home: {
+    /** 单个影视源的最近更新（首页切换显示源用） */
+    async latest(siteKey: string) {
+      const site = findSite(siteKey)
+      const ctx = engineContext()
+      const data = await post<{ list?: Vod[] }>(
+        '/api/list',
+        { site, typeId: undefined, page: 1, limit: 20, ctx },
+        (ctx.timeout + 4) * 1000
+      )
+      return (Array.isArray(data?.list) ? data.list : []).map((v) => ({
+        ...v,
+        siteKey: site.key,
+        siteName: site.name
+      }))
+    },
+
     async sections(force = false) {
       if (!force && homeCache && Date.now() - homeCache.at < homeCache.ttl) {
         return homeCache.sections

@@ -12,9 +12,39 @@
       content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http: https:; media-src 'self' data: blob: http: https:; connect-src 'self' data: blob: http: https: ws: wss:; font-src 'self' data:;"
     />
     <title>TVBox Desktop</title>
+    <script>
+      /* 首屏渲染前先按已保存的设置定主题，避免深色模式闪白 */
+      ;(function () {
+        try {
+          var s = JSON.parse(localStorage.getItem('tvboxweb.settings') || '{}')
+          var mode = s.theme || 'system'
+          var dark =
+            mode === 'dark' ||
+            (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+          document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+        } catch (e) {
+          document.documentElement.dataset.theme = 'light'
+        }
+      })()
+    </script>
+    <style>/* 隐藏首页底部「开发里程碑」区域 */ .section:has(.milestones){display:none!important}</style>
   </head>
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
+    <script>
+      /* 兜底：不支持 :has() 的浏览器直接把「开发里程碑」所在的 section 摘掉 */
+      (function () {
+        function hide() {
+          var list = document.querySelectorAll('.milestones')
+          for (var i = 0; i < list.length; i++) {
+            var box = list[i].closest('.section')
+            if (box) box.style.display = 'none'
+          }
+        }
+        hide()
+        new MutationObserver(hide).observe(document.body, { childList: true, subtree: true })
+      })()
+    </script>
   </body>
 </html>

@@ -33,7 +33,7 @@
     height: calc(56px + env(safe-area-inset-bottom, 0px));
     border-right: none;
     border-top: 1px solid var(--border);
-    background: rgba(255, 255, 255, 0.96);
+    background: var(--topbar-bg);
     backdrop-filter: saturate(180%) blur(12px);
     transition: none;
   }
@@ -569,7 +569,7 @@
     padding: 6px 10px;
     border: 1px solid var(--border);
     border-radius: 16px;
-    background: #fff;
+    background: var(--surface);
   }
 
   .live-group.active {

@@ -15,6 +15,11 @@ export function Home(): JSX.Element {
   const homeLoading = useApp((s) => s.homeLoading)
   const homeLoaded = useApp((s) => s.homeLoaded)
   const loadHome = useApp((s) => s.loadHome)
+  const homeSiteKey = useApp((s) => s.homeSiteKey)
+  const homeSourceItems = useApp((s) => s.homeSourceItems)
+  const homeSourceLoading = useApp((s) => s.homeSourceLoading)
+  const homeSourceError = useApp((s) => s.homeSourceError)
+  const loadHomeSource = useApp((s) => s.loadHomeSource)
   const syncAll = useApp((s) => s.syncAll)
   const syncing = useApp((s) => s.syncing)
 
@@ -23,6 +28,11 @@ export function Home(): JSX.Element {
   useEffect(() => {
     if (!homeLoaded && !homeLoading) void loadHome()
   }, [homeLoaded, homeLoading, loadHome])
+
+  // 选中单个影视源时，拉这个源的最近更新
+  useEffect(() => {
+    if (homeSiteKey) void loadHomeSource(homeSiteKey)
+  }, [homeSiteKey, loadHomeSource])
 
   const stats = useMemo(() => {
     const usable = sites.filter((s) => s.enabled && !s.unsupported)
@@ -36,6 +46,8 @@ export function Home(): JSX.Element {
 
   const lastSync = sources.reduce((max, s) => Math.max(max, s.lastSync), 0)
   const busy = Object.keys(syncing).length > 0
+  const usableSites = sites.filter((s) => s.enabled && !s.unsupported)
+  const homeSource = usableSites.find((s) => s.key === homeSiteKey)
 
   return (
     <div className="page">
@@ -57,8 +69,13 @@ export function Home(): JSX.Element {
           <button type="button" className="btn" disabled={busy} onClick={() => void syncAll()}>
             {busy ? <span className="spin" /> : <Icon name="refresh" size={15} />} 同步全部配置
           </button>
-          <button type="button" className="btn" disabled={homeLoading} onClick={() => void loadHome(true)}>
-            {homeLoading ? <span className="spin" /> : <Icon name="refresh" size={15} />} 刷新内容位
+          <button
+            type="button"
+            className="btn"
+            disabled={homeLoading || homeSourceLoading}
+            onClick={() => (homeSiteKey ? void loadHomeSource(homeSiteKey) : void loadHome(true))}
+          >
+            {homeLoading || homeSourceLoading ? <span className="spin" /> : <Icon name="refresh" size={15} />} 刷新内容位
           </button>
         </div>
       </div>
@@ -136,7 +153,69 @@ export function Home(): JSX.Element {
         </div>
       ) : null}
 
-      {home.length
+      {usableSites.length > 1 ? (
+        <div className="section">
+          <div className="section-head">
+            <div className="section-title">显示源</div>
+            <div className="section-more">切换首页影片来自哪个影视源</div>
+          </div>
+          <div className="chips">
+            <button
+              type="button"
+              className={`chip ${!homeSiteKey ? 'active' : ''}`}
+              onClick={() => void loadHomeSource('')}
+            >
+              全部
+            </button>
+            {usableSites.map((site) => (
+              <button
+                key={site.key}
+                type="button"
+                className={`chip ${homeSiteKey === site.key ? 'active' : ''}`}
+                onClick={() => void loadHomeSource(site.key)}
+              >
+                {site.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      {homeSiteKey ? (
+        <div className="section">
+          <div className="section-head">
+            <div className="section-title">{homeSource?.name ?? ''} · 最近更新</div>
+            <div className="section-more">
+              {homeSourceError ? (
+                <span className="text-3" title={homeSourceError}>
+                  {homeSourceError}
+                </span>
+              ) : (
+                <span className="text-3">{homeSourceItems.length} 条</span>
+              )}
+            </div>
+          </div>
+          {homeSourceLoading ? (
+            <div className="home-row">
+              {Array.from({ length: 6 }, (_, i) => (
+                <div className="vod-card" key={i}>
+                  <span className="skeleton sk-poster" />
+                  <div className="vod-card-body">
+                    <span className="skeleton sk-line" />
+                    <span className="skeleton sk-line-short" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : homeSourceItems.length ? (
+            <div className="home-row">
+              {homeSourceItems.map((vod) => (
+                <VodCard key={`${vod.siteKey}-${vod.vod_id}`} vod={vod} />
+              ))}
+            </div>
+          ) : null}
+        </div>
+      ) : home.length
         ? home.map((section) => (
             <div className="section" key={section.key}>
               <div className="section-head">
@@ -174,7 +253,7 @@ export function Home(): JSX.Element {
           ))
         : null}
 
-      {homeLoading && !home.length ? (
+      {!homeSiteKey && homeLoading && !home.length ? (
         <div className="section">
           <div className="section-head">
             <div className="section-title">正在读取各站点的最近更新…</div>
@@ -253,68 +332,6 @@ export function Home(): JSX.Element {
               </div>
             )
           })}
-        </div>
-      </div>
-
-      <div className="section">
-        <div className="section-head">
-          <div className="section-title">开发里程碑</div>
-          <div className="section-more">详见项目根目录「功能框架.txt」</div>
-        </div>
-        <div className="milestones">
-          <div className="milestone done">
-            <div className="milestone-head">
-              <span className="milestone-code">M1</span>
-              <span className="tag tag-success">已完成</span>
-            </div>
-            <div className="milestone-title">项目骨架 + 纯白 UI + 配置源管理</div>
-            <div className="milestone-desc">
-              Electron/React/TS 工程、设计变量体系、配置源增删同步、影视源列表与连通性测试。
-            </div>
-          </div>
-          <div className="milestone done">
-            <div className="milestone-head">
-              <span className="milestone-code">M2</span>
-              <span className="tag tag-success">已完成</span>
-            </div>
-            <div className="milestone-title">聚合搜索 + 详情选集 + 播放器</div>
-            <div className="milestone-desc">
-              多站点并发搜索与同名合并、线路与剧集解析、ArtPlayer + hls.js 播放、
-              自动挑可播放线路、一键转外部播放器。
-            </div>
-          </div>
-          <div className="milestone done">
-            <div className="milestone-head">
-              <span className="milestone-code">M3</span>
-              <span className="tag tag-success">已完成</span>
-            </div>
-            <div className="milestone-title">直播 + 收藏 / 历史</div>
-            <div className="milestone-desc">
-              m3u 与 txt 分组直播源解析、频道分组与多线路、收藏夹、观看历史与首页继续观看。
-            </div>
-          </div>
-          <div className="milestone done">
-            <div className="milestone-head">
-              <span className="milestone-code">M4</span>
-              <span className="tag tag-success">已完成</span>
-            </div>
-            <div className="milestone-title">解析接口 + 首页内容位 + 外部播放器</div>
-            <div className="milestone-desc">
-              网页型地址自动换出真实播放地址（先自己读播放页，读不出来才按排行问解析接口）；
-              首页内容位（读配置 home.sections，没配就每个源一条「最近更新」）；
-              设置页一键检测本机播放器（扫常见路径 + 问系统默认打开方式）。
-            </div>
-          </div>
-          <div className="milestone doing">
-            <div className="milestone-head">
-              <span className="milestone-code">M5</span>
-              <span className="tag tag-accent">下一步</span>
-            </div>
-            <div className="milestone-title">打包发布</div>
-            <div className="milestone-desc">
-              electron-builder 产出 NSIS 安装包与免安装 zip。
-            </div>
-          </div>
         </div>
       </div>
     </div>

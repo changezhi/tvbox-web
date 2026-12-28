@@ -387,6 +387,12 @@ interface AppState {
   homeLoading: boolean
   /** 这一轮启动有没有拉过首页内容位（Home.tsx 用它决定要不要自动触发） */
   homeLoaded: boolean
+  /** 首页当前选中的影视源 key，空串 = 展示配置的全部内容位 */
+  homeSiteKey: string
+  /** 选中单个源时，该源最近更新的影片 */
+  homeSourceItems: Vod[]
+  homeSourceLoading: boolean
+  homeSourceError?: string
 
   init: () => Promise<void>
   refreshSources: () => Promise<void>
@@ -416,6 +422,8 @@ interface AppState {
   clearHistory: () => Promise<void>
   /** 拉首页内容位；force=true 时连主进程的 10 分钟缓存一起绕过 */
   loadHome: (force?: boolean) => Promise<void>
+  /** 切换首页展示的影视源；传空串回到全部内容位 */
+  loadHomeSource: (siteKey: string) => Promise<void>
   notify: (text: string, kind?: Toast['kind']) => void
   dismiss: (id: number) => void
 }
@@ -448,6 +456,9 @@ export const useApp = create<AppState>((set, get) => ({
   home: [],
   homeLoading: false,
   homeLoaded: false,
+  homeSiteKey: '',
+  homeSourceItems: [],
+  homeSourceLoading: false,
 
   async init() {
     const [info, settings, sources, sites, presets, library] = await Promise.all([
@@ -800,6 +811,21 @@ export const useApp = create<AppState>((set, get) => ({
     }
   },
 
+  async loadHomeSource(siteKey) {
+    set({ homeSiteKey: siteKey })
+    if (!siteKey) {
+      set({ homeSourceItems: [], homeSourceError: undefined })
+      return
+    }
+    set({ homeSourceLoading: true, homeSourceError: undefined })
+    try {
+      const items = await window.api.home.latest(siteKey)
+      set({ homeSourceItems: items, homeSourceLoading: false })
+    } catch (err) {
+      set({ homeSourceItems: [], homeSourceLoading: false, homeSourceError: (err as Error).message })
+    }
+  },
+
   notify(text, kind = 'info') {
     const id = ++toastSeq
     set((s) => ({ toasts: [...s.toasts, { id, kind, text }] }))
@@ -811,7 +837,10 @@ export const useApp = create<AppState>((set, get) => ({
   }
 }))
 
-/** 把设置里的强调色与密度写到根节点，CSS 变量驱动全局 */
+let themeMql: MediaQueryList | null = null
+let themeHandler: (() => void) | null = null
+
+/** 把设置里的强调色、密度、主题写到根节点，CSS 变量驱动全局 */
 function applyTheme(settings: AppSettings): void {
   const root = document.documentElement
   if (settings.accent) {
@@ -819,6 +848,23 @@ function applyTheme(settings: AppSettings): void {
     root.style.setProperty('--accent-hover', shade(settings.accent, -12))
   }
   root.dataset.density = settings.density
+
+  const mode = settings.theme ?? 'system'
+  if (themeMql) {
+    themeMql.removeEventListener('change', themeHandler!)
+    themeMql = null
+    themeHandler = null
+  }
+  const mql = mode === 'system' ? window.matchMedia('(prefers-color-scheme: dark)') : null
+  const render = (): void => {
+    root.dataset.theme = mql ? (mql.matches ? 'dark' : 'light') : mode
+  }
+  render()
+  if (mql) {
+    themeMql = mql
+    themeHandler = render
+    mql.addEventListener('change', render)
+  }
 }
 
 /** 简单调暗/调亮 hex 颜色 */
