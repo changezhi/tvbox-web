@@ -3,16 +3,6 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <!-- 手机 / 平板加到主屏幕：标题栏配色、图标、独立窗口 -->
-    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#16181d" media="(prefers-color-scheme: dark)" />
-    <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <meta name="apple-mobile-web-app-title" content="TVBox" />
-    <link rel="manifest" href="./manifest.webmanifest" />
-    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
-    <link rel="icon" type="image/png" href="./icon-192.png" />
     <!--
       桌面端需要直连第三方图床与视频流，因此放开了 img/media/connect 的源限制。
       脚本仍然只允许自身与打包产物，避免远程脚本注入。
@@ -38,6 +28,7 @@
       })()
     </script>
     <style>/* 隐藏首页底部「开发里程碑」区域 */ .section:has(.milestones){display:none!important}</style>
+    <style>/* 隐藏播放页的「AI 剧情总结」区块（网页版没有接 DeepSeek，留着点不动） */ .ai-block{display:none!important}</style>
   </head>
   <body>
     <div id="root"></div>
