@@ -225,7 +225,9 @@ export function Live(): JSX.Element {
       artRef.current = null
       art.destroy(false)
     }
-  }, [url, resolved?.referer, settings?.accent, notify])
+    // picking / resolving / resolveError 决定舞台占位 div 是否挂载：加载态 div 被换回来时
+    // ref 才重新指到它，所以必须进依赖，否则首次点频道永远建不出播放器（一直空舞台）
+  }, [url, resolved?.referer, settings?.accent, notify, picking, resolving, resolveError])
 
   /** 点频道：先挑一条体检通过的线路，没有就当场探一遍 */
   const play = useCallback(

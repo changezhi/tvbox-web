@@ -297,6 +297,16 @@
     if (api.live.__patched) return true
     api.live.load = load
     api.live.health = health
+    // 页面「体检线路 / 点频道挑线路」走的是 probe（不是 health）：之前没补，落回主程序的空实现，
+    // 结果每条线路都探不到、点频道还提示「都没拉起来」
+    api.live.probe = function (urls, options) {
+      if (options && options.force && Array.isArray(urls)) {
+        urls.forEach(function (u) {
+          delete healthCache[u]
+        })
+      }
+      return health(urls)
+    }
     api.live.clearHealth = function () {
       healthCache = {}
       return Promise.resolve()
