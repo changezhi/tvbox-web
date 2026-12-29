@@ -1,31 +1,42 @@
 /*
  * 分类浏览：调整子分类标签的排列。
  *
- * 「伦理片」在各站点的分类表里都排在很前面，一做归并就跟到了「全部」右边第一个。
- * 这里把它固定挪到第 6 个位置（0 起算 index 5），跟其它类型拉开。
- * 固定落位而不是「往后挑 N 位」，重复执行也不会越挑越后。
+ * 用户在「电影」里要求：把「伦理片 / 理论片」挪到「战争片」后面紧挨着。
+ * （站点分类里两个名字都可能出现，有人也会打成「理伦片」，一并处理。）
+ * 做法：先把它们从原位置摘掉，再插到「战争片」后面；重复执行结果不变。
  */
 (function () {
-  var TARGET = { 伦理片: 5 }
+  var BUCKET = '电影'
+  var AFTER = '战争片'
+  var MOVES = ['伦理片', '理论片', '理伦片']
+
+  function reorderMovie(subs) {
+    var moved = []
+    for (var i = subs.length - 1; i >= 0; i--) {
+      var name = subs[i] && subs[i].name
+      if (MOVES.indexOf(name) >= 0) moved.push(subs.splice(i, 1)[0])
+    }
+    if (!moved.length) return subs
+    moved.sort(function (a, b) {
+      return MOVES.indexOf(a.name) - MOVES.indexOf(b.name)
+    })
+    var at = -1
+    for (var j = 0; j < subs.length; j++) {
+      if (subs[j] && subs[j].name === AFTER) {
+        at = j
+        break
+      }
+    }
+    var to = at >= 0 ? at + 1 : subs.length
+    for (var k = 0; k < moved.length; k++) subs.splice(to + k, 0, moved[k])
+    return subs
+  }
 
   function reorder(buckets) {
     if (!Array.isArray(buckets)) return buckets
     buckets.forEach(function (bucket) {
-      var subs = bucket && bucket.subs
-      if (!Array.isArray(subs)) return
-      Object.keys(TARGET).forEach(function (name) {
-        var at = -1
-        for (var i = 0; i < subs.length; i++) {
-          if (subs[i] && subs[i].name === name) {
-            at = i
-            break
-          }
-        }
-        var to = Math.min(TARGET[name], subs.length - 1)
-        if (at < 0 || at === to) return
-        var moved = subs.splice(at, 1)[0]
-        subs.splice(to, 0, moved)
-      })
+      if (!bucket || bucket.name !== BUCKET) return
+      if (Array.isArray(bucket.subs)) reorderMovie(bucket.subs)
     })
     return buckets
   }
