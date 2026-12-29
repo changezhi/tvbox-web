@@ -236,6 +236,7 @@ export function Search(): JSX.Element {
           loading={categoriesLoading}
           active={browse.bucket}
           onPick={pickBucket}
+          onRetry={() => void loadCategories()}
         />
       ) : null}
 
@@ -391,12 +392,14 @@ function CategoryBar({
   categories,
   loading,
   active,
-  onPick
+  onPick,
+  onRetry
 }: {
   categories: CategoryBucket[]
   loading: boolean
   active: string
   onPick: (name: string) => void
+  onRetry: () => void
 }): JSX.Element {
   if (loading && !categories.length) {
     return (
@@ -410,9 +413,14 @@ function CategoryBar({
   if (!categories.length) {
     return (
       <div className="cat-bar">
-        <span className="text-3 fs-13">
-          没有读到分类目录。只有苹果CMS类型的站点支持分类浏览，可以先到「影视源」页测试一下站点。
-        </span>
+        <div className="hstack" style={{ gap: 10, flexWrap: 'wrap' }}>
+          <span className="text-3 fs-13">
+            没有读到分类目录。只有苹果CMS类型的站点支持分类浏览，可以先到「影视源」页测试一下站点。
+          </span>
+          <button type="button" className="btn btn-sm" onClick={onRetry}>
+            重新读取
+          </button>
+        </div>
       </div>
     )
   }

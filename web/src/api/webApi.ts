@@ -647,6 +647,8 @@ function reorderBucketSubs(bucket: string, subs: CategoryBucket['subs']): Catego
   return rest
 }
 
+let categoryDiag = { tried: 0, failed: 0, firstError: '' }
+
 async function ensureCategories(force = false): Promise<CategoryBucket[]> {
   const sites = collectSites().filter(
     (s) => s.enabled && !s.unsupported && s.api && (s.type === 3 || s.type === 4)
@@ -656,17 +658,21 @@ async function ensureCategories(force = false): Promise<CategoryBucket[]> {
   if (!force && categoryCache && categoryCache.key === key && Date.now() - categoryCache.at < 10 * 60_000) {
     return categoryCache.buckets
   }
+  const errors: string[] = []
+  const picked = sites.slice(0, 12)
   const trees = await Promise.all(
-    sites.slice(0, 12).map(async (site) => {
+    picked.map(async (site) => {
       try {
         return { site, classes: await fetchClassTree(site) }
-      } catch {
+      } catch (err) {
+        errors.push(`${site.name}：${(err as Error).message}`)
         // 单个站点读不出分类不影响整体目录
         return { site, classes: [] as ClassItem[] }
       }
     })
   )
   const buckets = buildBuckets(trees)
+  categoryDiag = { tried: picked.length, failed: errors.length, firstError: errors[0] ?? '' }
   // 一个分类都没读到时不要缓存空结果，否则之后 10 分钟内都读不出目录
   if (buckets.length) categoryCache = { at: Date.now(), key, buckets }
   return buckets
@@ -954,7 +960,13 @@ const api: DesktopApi = {
     async list() {
       const buckets = await ensureCategories()
       if (!buckets.length) {
-        throw new Error('没有读到分类目录：请先在「影视源」页启用几个苹果CMS站点并测试通过')
+        if (!categoryDiag.tried) {
+          throw new Error('没有读到分类目录：请先在「影视源」页启用几个苹果CMS站点并测试通过')
+        }
+        const detail = categoryDiag.firstError
+          ? `；${categoryDiag.failed}/${categoryDiag.tried} 个站点请求失败（${categoryDiag.firstError}）`
+          : ''
+        throw new Error(`没有读到分类目录：已查询 ${categoryDiag.tried} 个苹果CMS站点，都没有返回可用分类${detail}`)
       }
       return buckets
     },

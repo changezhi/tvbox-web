@@ -50,6 +50,7 @@ function normalizeApi(raw: string): string {
   const api = (raw ?? '').trim()
   if (!api) return ''
   if (/^https?:\/\//i.test(api)) return api
+  if (api.startsWith('//')) return `https:${api}`
   if (/^(proxy|file|assets|clan|to):/i.test(api)) return api
   // 形如 cms1.example.com/api.php/provide/vod/ 的裸域名
   if (/^[\w.-]+\.(?:[a-z]{2,})/i.test(api)) return `https://${api}`
@@ -161,7 +162,7 @@ export function normalizeSite(input: unknown, ctx: SiteNormalizeContext): Site |
 
   // 网页版只跑得动「纯 HTTP + JSON」这一类站点，其余显式标注原因，
   // 界面上灰显而不是静默丢弃（否则用户会以为站点丢了）。
-  if (!site.api || /^(proxy|assets|file|clan|to):/i.test(site.api)) {
+  if (!site.api || !/^https?:\/\//i.test(site.api)) {
     site.unsupported = '该站点依赖内置 Spider 或本地资源，网页版无法直接请求'
     site.searchable = false
     site.quickSearch = false
