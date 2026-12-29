@@ -1,1 +1,263 @@
-{"name":"网页版实测可用源 · 全量（18个苹果CMS，12-29实测）","home":{"sections":[{"title":"最近更新","site":"量子"},{"title":"电影 · 动作片","site":"量子","typeId":6},{"title":"电影 · 喜剧片","site":"量子","typeId":7},{"title":"电影 · 爱情片","site":"量子","typeId":8},{"title":"电影 · 科幻片","site":"量子","typeId":9},{"title":"电影 · 恐怖片","site":"量子","typeId":10},{"title":"电影 · 剧情片","site":"量子","typeId":11},{"title":"电影 · 战争片","site":"量子","typeId":12},{"title":"电视剧 · 国产剧","site":"量子","typeId":13},{"title":"电视剧 · 香港剧","site":"量子","typeId":14},{"title":"电视剧 · 韩国剧","site":"量子","typeId":15},{"title":"电视剧 · 欧美剧","site":"量子","typeId":16},{"title":"动漫 · 国产动漫","site":"量子","typeId":29},{"title":"动漫 · 日韩动漫","site":"量子","typeId":30},{"title":"综艺 · 大陆综艺","site":"量子","typeId":25}]},"sites":[{"key":"量子","name":"量子","type":3,"api":"https://lzzyapi.com/api.php/provide/vod/","searchable":1,"quickSearch":1,"filterable":1,"playerType":2},{"key":"巨量","name":"巨量","type":3,"api":"https://api.juliang.live/api/provide/vod/","searchable":1,"quickSearch":1,"filterable":1,"playerType":2},{"key":"非凡","name":"非凡","type":3,"api":"http://ffzy.tv/api.php/provide/vod/","searchable":1,"quickSearch":1,"filterable":1,"playerType":2},{"key":"速播","name":"速播","type":3,"api":"https://subocj.com/api.php/provide/vod/","searchable":1,"quickSearch":1,"filterable":1,"playerType":2},{"key":"金鹰","name":"金鹰","type":3,"api":"https://jyzyapi.com/api.php/provide/vod/","searchable":1,"quickSearch":1,"filterable":1,"playerType":2},{"key":"豪华","name":"豪华","type":3,"api":"https://hhzyapi.com/api.php/provide/vod/","searchable":1,"quickSearch":1,"filterable":1,"playerType":2},{"key":"建安","name":"建安","type":3,"api":"http://154.219.117.232:9981/jacloudapi.php/provide/vod/","searchable":1,"quickSearch":1,"filterable":1,"playerType":2},{"key":"尤酷","name":"尤酷","type":3,"api":"https://api.ukuapi88.com/api.php/provide/vod/","searchable":1,"quickSearch":1,"filterable":1,"playerType":2},{"key":"暴风","name":"暴风","type":3,"api":"https://apibfzy.com/api.php/provide/vod/","searchable":1,"quickSearch":1,"filterable":1,"playerType":2},{"key":"牛牛","name":"牛牛","type":3,"api":"https://api.niuniuzy.me/api.php/provide/vod/","searchable":1,"quickSearch":1,"filterable":1,"playerType":2},{"key":"闪电","name":"闪电","type":3,"api":"https://sdzyapi.com/api.php/provide/vod/","searchable":1,"quickSearch":1,"filterable":1,"playerType":2},{"key":"红牛","name":"红牛","type":3,"api":"https://www.hongniuzy2.com/api.php/provide/vod/","searchable":1,"quickSearch":1,"filterable":1,"playerType":2},{"key":"极速","name":"极速","type":3,"api":"https://jszyapicj.com/api.php/provide/vod/","searchable":1,"quickSearch":1,"filterable":1,"playerType":2},{"key":"无尽","name":"无尽","type":3,"api":"https://api.wujinapi.com/api.php/provide/vod/","searchable":1,"quickSearch":1,"filterable":1,"playerType":2},{"key":"最大","name":"最大","type":3,"api":"https://api.zuidapi.com/api.php/provide/vod/","searchable":1,"quickSearch":1,"filterable":1,"playerType":2},{"key":"魔都","name":"魔都","type":3,"api":"https://caiji.moduapi.cc/api.php/provide/vod/","searchable":1,"quickSearch":1,"filterable":1,"playerType":2},{"key":"光速","name":"光速","type":3,"api":"https://api.guangsuapi.com/api.php/provide/vod/from/gsm3u8/","searchable":1,"quickSearch":1,"filterable":1,"playerType":2},{"key":"鸭鸭","name":"鸭鸭","type":3,"api":"https://cj.yayazy.net/api.php/provide/vod/","searchable":1,"quickSearch":1,"filterable":1,"playerType":2}]}
+{
+  "name": "网页版实测可用源 · 全量（18个苹果CMS，12-29实测）",
+  "home": {
+    "sections": [
+      {
+        "title": "最近更新",
+        "site": "暴风"
+      },
+      {
+        "title": "电影 · 动作片",
+        "site": "量子",
+        "typeId": 6
+      },
+      {
+        "title": "电影 · 喜剧片",
+        "site": "暴风",
+        "typeId": 22
+      },
+      {
+        "title": "电影 · 爱情片",
+        "site": "量子",
+        "typeId": 8
+      },
+      {
+        "title": "电影 · 科幻片",
+        "site": "暴风",
+        "typeId": 24
+      },
+      {
+        "title": "电影 · 恐怖片",
+        "site": "量子",
+        "typeId": 10
+      },
+      {
+        "title": "电影 · 剧情片",
+        "site": "暴风",
+        "typeId": 26
+      },
+      {
+        "title": "电影 · 战争片",
+        "site": "量子",
+        "typeId": 12
+      },
+      {
+        "title": "电视剧 · 国产剧",
+        "site": "暴风",
+        "typeId": 31
+      },
+      {
+        "title": "电视剧 · 香港剧",
+        "site": "量子",
+        "typeId": 14
+      },
+      {
+        "title": "电视剧 · 韩国剧",
+        "site": "暴风",
+        "typeId": 34
+      },
+      {
+        "title": "电视剧 · 欧美剧",
+        "site": "量子",
+        "typeId": 16
+      },
+      {
+        "title": "动漫 · 国产动漫",
+        "site": "暴风",
+        "typeId": 40
+      },
+      {
+        "title": "动漫 · 日韩动漫",
+        "site": "量子",
+        "typeId": 30
+      },
+      {
+        "title": "综艺 · 大陆综艺",
+        "site": "暴风",
+        "typeId": 46
+      }
+    ]
+  },
+  "sites": [
+    {
+      "key": "量子",
+      "name": "量子",
+      "type": 3,
+      "api": "https://lzzyapi.com/api.php/provide/vod/",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "playerType": 2
+    },
+    {
+      "key": "暴风",
+      "name": "暴风",
+      "type": 3,
+      "api": "https://apibfzy.com/api.php/provide/vod/",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "playerType": 2
+    },
+    {
+      "key": "巨量",
+      "name": "巨量",
+      "type": 3,
+      "api": "https://api.juliang.live/api/provide/vod/",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "playerType": 2
+    },
+    {
+      "key": "非凡",
+      "name": "非凡",
+      "type": 3,
+      "api": "http://ffzy.tv/api.php/provide/vod/",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "playerType": 2
+    },
+    {
+      "key": "速播",
+      "name": "速播",
+      "type": 3,
+      "api": "https://subocj.com/api.php/provide/vod/",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "playerType": 2
+    },
+    {
+      "key": "金鹰",
+      "name": "金鹰",
+      "type": 3,
+      "api": "https://jyzyapi.com/api.php/provide/vod/",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "playerType": 2
+    },
+    {
+      "key": "豪华",
+      "name": "豪华",
+      "type": 3,
+      "api": "https://hhzyapi.com/api.php/provide/vod/",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "playerType": 2
+    },
+    {
+      "key": "建安",
+      "name": "建安",
+      "type": 3,
+      "api": "http://154.219.117.232:9981/jacloudapi.php/provide/vod/",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "playerType": 2
+    },
+    {
+      "key": "尤酷",
+      "name": "尤酷",
+      "type": 3,
+      "api": "https://api.ukuapi88.com/api.php/provide/vod/",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "playerType": 2
+    },
+    {
+      "key": "牛牛",
+      "name": "牛牛",
+      "type": 3,
+      "api": "https://api.niuniuzy.me/api.php/provide/vod/",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "playerType": 2
+    },
+    {
+      "key": "闪电",
+      "name": "闪电",
+      "type": 3,
+      "api": "https://sdzyapi.com/api.php/provide/vod/",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "playerType": 2
+    },
+    {
+      "key": "红牛",
+      "name": "红牛",
+      "type": 3,
+      "api": "https://www.hongniuzy2.com/api.php/provide/vod/",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "playerType": 2
+    },
+    {
+      "key": "极速",
+      "name": "极速",
+      "type": 3,
+      "api": "https://jszyapicj.com/api.php/provide/vod/",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "playerType": 2
+    },
+    {
+      "key": "无尽",
+      "name": "无尽",
+      "type": 3,
+      "api": "https://api.wujinapi.com/api/provide/vod/",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "playerType": 2
+    },
+    {
+      "key": "最大",
+      "name": "最大",
+      "type": 3,
+      "api": "https://api.zuidapi.com/api.php/provide/vod/",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "playerType": 2
+    },
+    {
+      "key": "魔都",
+      "name": "魔都",
+      "type": 3,
+      "api": "https://caiji.moduapi.cc/api.php/provide/vod/",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "playerType": 2
+    },
+    {
+      "key": "光速",
+      "name": "光速",
+      "type": 3,
+      "api": "https://api.guangsuapi.com/api.php/provide/vod/from/gsm3u8/",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "playerType": 2
+    },
+    {
+      "key": "鸭鸭",
+      "name": "鸭鸭",
+      "type": 3,
+      "api": "https://cj.yayazy.net/api.php/provide/vod/",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1,
+      "playerType": 2
+    }
+  ]
+}
