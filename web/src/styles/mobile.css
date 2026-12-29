@@ -221,16 +221,16 @@
     flex: 0 0 auto;
   }
 
-  /* 子分类条例外：手机上也不换行，先整体压窄，实在放不下才横向轻滑 */
+  /* 子分类条例外：手机上也不换行、不截断，放着不动就横向拖 */
   .chips.sub-bar {
     flex-wrap: nowrap;
     overflow-y: hidden;
   }
 
   .chips.sub-bar > .chip {
-    flex: 0 1 auto;
-    min-width: min-content;
-    padding: 0 8px;
+    flex: 0 0 auto;
+    font-size: 11.5px;
+    padding: 0 7px;
   }
 
   .chip {

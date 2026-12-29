@@ -369,17 +369,67 @@ function BrowseSub(): JSX.Element {
   return <>按类型浏览各个影视源的内容，选一个分类开始</>
 }
 
+/**
+ * 一行按钮的横向拖动。
+ *
+ * 一行放不下时不做截断、也不折行：鼠标按住可以拖着看后面的，触屏直接横滑
+ * （交给系统滚动，所以只在确实溢出时才接管指针）。
+ */
+function useDragScroll<T extends HTMLElement>() {
+  const ref = useRef<T | null>(null)
+  const drag = useRef({ down: false, startX: 0, startLeft: 0, moved: 0 })
+
+  function onPointerDown(e: React.PointerEvent<T>): void {
+    const el = ref.current
+    if (!el || e.button !== 0 || el.scrollWidth <= el.clientWidth + 1) return
+    drag.current = { down: true, startX: e.clientX, startLeft: el.scrollLeft, moved: 0 }
+  }
+
+  function onPointerMove(e: React.PointerEvent<T>): void {
+    const el = ref.current
+    const d = drag.current
+    if (!el || !d.down) return
+    const dx = e.clientX - d.startX
+    if (Math.abs(dx) <= 3) return
+    d.moved = Math.abs(dx)
+    el.scrollLeft = d.startLeft - dx
+  }
+
+  function endDrag(): void {
+    drag.current.down = false
+  }
+
+  const handlers = {
+    onPointerDown,
+    onPointerMove,
+    onPointerUp: endDrag,
+    onPointerCancel: endDrag,
+    onPointerLeave: endDrag,
+    // 拖动过就别当成点击，否则松手时会误选一个分类
+    onClickCapture: (e: React.MouseEvent<T>): void => {
+      if (drag.current.moved > 3) {
+        e.preventDefault()
+        e.stopPropagation()
+        drag.current.moved = 0
+      }
+    }
+  }
+
+  return { ref, handlers }
+}
+
 /** 选中大类之后，在它下面再列一排子分类 */
 function SubBar(): JSX.Element | null {
   const categories = useApp((s) => s.categories)
   const browse = useApp((s) => s.browse)
   const browseCategory = useApp((s) => s.browseCategory)
+  const { ref: barRef, handlers } = useDragScroll<HTMLDivElement>()
 
   const bucket = categories.find((c) => c.name === browse.bucket)
   if (!bucket || bucket.subs.length < 2) return null
 
   return (
-    <div className="chips sub-bar">
+    <div className="chips sub-bar" ref={barRef} {...handlers}>
       <button
         type="button"
         className={`chip ${browse.sub ? '' : 'active'}`}
@@ -415,6 +465,8 @@ function CategoryBar({
   onPick: (name: string) => void
   onRetry: () => void
 }): JSX.Element {
+  const { ref: gridRef, handlers } = useDragScroll<HTMLDivElement>()
+
   if (loading && !categories.length) {
     return (
       <div className="cat-bar">
@@ -439,7 +491,7 @@ function CategoryBar({
     )
   }
   return (
-    <div className="cat-grid">
+    <div className="cat-grid" ref={gridRef} {...handlers}>
       <button
         type="button"
         className={`cat-card ${active === ALL_CATEGORY ? 'active' : ''}`}

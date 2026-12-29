@@ -498,16 +498,32 @@
 
 /* 分类目录：大类卡片 */
 .cat-grid {
-  /* 大类卡片始终排成一行：窄窗口下也不再折成两行 */
+  /* 大类卡片始终排成一行：窄窗口下也不再折成两行，实在放不下就整条横向拖动 */
   display: flex;
   flex-wrap: nowrap;
   gap: var(--gap);
   margin-bottom: var(--gap-xl);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  cursor: grab;
+  touch-action: pan-x;
+  user-select: none;
+  -webkit-overflow-scrolling: touch;
 }
 
+.cat-grid::-webkit-scrollbar {
+  display: none;
+}
+
+.cat-grid:active {
+  cursor: grabbing;
+}
+
+/* 不压缩：压缩就会把「电视剧」截成半截 */
 .cat-grid > .cat-card {
-  flex: 1 1 0;
-  min-width: 0;
+  flex: 1 1 auto;
+  min-width: max-content;
 }
 
 .cat-card {
@@ -539,11 +555,8 @@
   font-size: 15px;
   font-weight: 600;
   color: var(--text);
-  /* 加上「全部」之后大类是 5 个：窄窗口下宁可压缩字宽也不换行 */
-  max-width: 100%;
+  /* 加上「全部」之后大类是 5 个：宁可横向拖动，也不用省略号截断 */
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .cat-card.active .cat-name {
@@ -555,8 +568,7 @@
 }
 
 /* 选中大类之后出现的子分类条。
-   始终一行、不换行：按钮先按内容分配宽度，装不下就整体收缩（每个至少留 3em，
-   不至于缩成一个字），再装不下才横向轻滑，绝不折成两排。 */
+   永远一行、文字完整不截断：按钮保持自身宽度，一行放不下就把整条横向拖动。 */
 .sub-bar {
   margin-bottom: var(--gap-l);
   padding-top: var(--gap-s);
@@ -565,6 +577,14 @@
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
+  cursor: grab;
+  touch-action: pan-x;
+  user-select: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.sub-bar:active {
+  cursor: grabbing;
 }
 
 .sub-bar::-webkit-scrollbar {
@@ -572,17 +592,15 @@
 }
 
 .chips.sub-bar > .chip {
-  flex: 0 1 auto;
-  /* 收缩下限：宁可整条轻轻横滑，也不把名字压成两三个字加省略号 */
-  min-width: min-content;
-  padding: 0 8px;
+  /* 不压缩：压缩就会把「亚洲图片」截成半截，宁可拖动 */
+  flex: 0 0 auto;
+  /* 字号收一点，一屏能多放两个 */
+  font-size: 11.5px;
+  padding: 0 7px;
   justify-content: center;
 }
 
 .chips.sub-bar > .chip .chip-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
