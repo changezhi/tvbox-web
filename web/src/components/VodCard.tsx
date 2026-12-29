@@ -17,7 +17,7 @@ export function VodCard({
   const altCount = vod.allSiteKeys?.length ?? 1
   return (
     <Link className="vod-card" to={target}>
-      <Poster src={vod.vod_pic} name={vod.vod_name} siteKey={vod.siteKey} vodId={vod.vod_id} />
+      <Poster src={vod.vod_pic} name={vod.vod_name} />
       <div className="vod-card-body">
         <div className="vod-card-title" title={vod.vod_name}>
           {vod.vod_name}
