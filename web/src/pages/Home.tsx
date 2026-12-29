@@ -1,15 +1,13 @@
 import { useEffect, useState } from 'react'
-import { Link, NavLink } from 'react-router-dom'
-import { Poster } from '@/components/Poster'
+import { NavLink } from 'react-router-dom'
 import { VodCard } from '@/components/VodCard'
 import { useApp } from '@/store/useApp'
-import { relativeTime, watchPercent } from '@/utils/format'
+import { relativeTime } from '@/utils/format'
 import { Icon } from '@/components/icons'
 
 export function Home(): JSX.Element {
   const sources = useApp((s) => s.sources)
   const sites = useApp((s) => s.sites)
-  const history = useApp((s) => s.history)
   const home = useApp((s) => s.home)
   const homeLoading = useApp((s) => s.homeLoading)
   const homeLoaded = useApp((s) => s.homeLoaded)
@@ -26,7 +24,7 @@ export function Home(): JSX.Element {
   const sourcesCollapsible = sources.length > 1
 
   // 内容位要等站点列表就绪，所以不放进 init() 跟首屏一起等：
-  // 先把统计和「继续观看」画出来，内容位在后台拉，回来了再补上。
+  // 先把顶部按钮和「配置源状态」画出来，内容位在后台拉，回来了再补上。
   useEffect(() => {
     if (!homeLoaded && !homeLoading) void loadHome()
   }, [homeLoaded, homeLoading, loadHome])
@@ -67,48 +65,6 @@ export function Home(): JSX.Element {
           </button>
         </div>
       </div>
-
-      {history.length ? (
-        <div className="section">
-          <div className="section-head">
-            <div className="section-title">继续观看</div>
-            <div className="section-more">
-              <NavLink to="/library">全部记录 →</NavLink>
-            </div>
-          </div>
-          <div className="continue-row">
-            {history.slice(0, 6).map((group) => {
-              const item = group.items[0]
-              const pct = watchPercent(item)
-              const to = `/play/${encodeURIComponent(item.siteKey)}/${encodeURIComponent(item.vodId)}/${item.lineIndex}/${item.epIndex}`
-              return (
-                <Link className="continue-card" key={group.key} to={to}>
-                  <div className="continue-poster">
-                    <Poster src={item.pic ?? group.pic} name={group.name} />
-                    <span className="continue-play">
-                      <Icon name="play" size={16} />
-                    </span>
-                  </div>
-                  <div className="continue-body">
-                    <div className="continue-title truncate" title={group.name}>
-                      {group.name}
-                    </div>
-                    <div className="continue-sub truncate">
-                      {item.epName || `第 ${item.epIndex + 1} 集`} · {relativeTime(item.updatedAt)}
-                      {group.items.length > 1 ? ` · ${group.items.length} 个源` : ''}
-                    </div>
-                    {pct !== null ? (
-                      <div className="continue-bar" title={`已看 ${pct}%`}>
-                        <span style={{ width: `${pct}%` }} />
-                      </div>
-                    ) : null}
-                  </div>
-                </Link>
-              )
-            })}
-          </div>
-        </div>
-      ) : null}
 
       {usableSites.length > 1 ? (
         <div className="section">
