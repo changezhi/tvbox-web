@@ -166,7 +166,7 @@ export function Sites(): JSX.Element {
             onClick={() => void testAllVisible()}
             disabled={disablingInvalid}
           >
-            <Icon name="check" size={14} /> 测试当前列表
+            <Icon name="check" size={14} /> 测试连通
           </button>
           <button
             type="button"
@@ -182,7 +182,7 @@ export function Sites(): JSX.Element {
             onClick={() => void disableInvalid()}
             disabled={disablingInvalid || !enabledKeys.length}
           >
-            {disablingInvalid ? <span className="spin" /> : null} 禁用无效源
+            {disablingInvalid ? <span className="spin" /> : null} 禁用失效
           </button>
         </div>
       </div>
