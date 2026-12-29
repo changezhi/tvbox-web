@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import { SITE_TYPE_LABEL } from '@shared/siteLabels'
 import { Poster } from '@/components/Poster'
@@ -34,16 +34,6 @@ export function Home(): JSX.Element {
     if (homeSiteKey) void loadHomeSource(homeSiteKey)
   }, [homeSiteKey, loadHomeSource])
 
-  const stats = useMemo(() => {
-    const usable = sites.filter((s) => s.enabled && !s.unsupported)
-    const searchable = usable.filter((s) => s.searchable)
-    const tested = sites.filter((s) => typeof s.health === 'number' && s.health >= 0)
-    const avg = tested.length
-      ? Math.round(tested.reduce((sum, s) => sum + (s.health ?? 0), 0) / tested.length)
-      : 0
-    return { usable: usable.length, searchable: searchable.length, avg, tested: tested.length }
-  }, [sites])
-
   const lastSync = sources.reduce((max, s) => Math.max(max, s.lastSync), 0)
   const busy = Object.keys(syncing).length > 0
   const usableSites = sites.filter((s) => s.enabled && !s.unsupported)
@@ -54,11 +44,13 @@ export function Home(): JSX.Element {
       <div className="hero">
         <h1 className="hero-title">TVBox Desktop</h1>
         <div className="hero-actions">
-          <NavLink to="/settings" className="btn btn-primary">
+          <NavLink to="/settings" className="btn btn-primary" title="配置源：已添加 / 已启用">
             配置源
+            <span className="btn-count">{sources.length}</span>
           </NavLink>
-          <NavLink to="/sites" className="btn">
+          <NavLink to="/sites" className="btn" title="影视源：总数 / 已启用">
             影视源
+            <span className="btn-count">{sites.length}</span>
           </NavLink>
           <button type="button" className="btn" disabled={busy} onClick={() => void syncAll()}>
             {busy ? <span className="spin" /> : <Icon name="refresh" size={15} />} 同步配置
@@ -71,37 +63,6 @@ export function Home(): JSX.Element {
           >
             {homeLoading || homeSourceLoading ? <span className="spin" /> : <Icon name="refresh" size={15} />} 刷新内容
           </button>
-        </div>
-      </div>
-
-      <div className="stat-grid">
-        <div className="stat">
-          <div className="stat-label">配置源</div>
-          <div className="stat-value">
-            {sources.length}
-            <small>个 / 启用 {sources.filter((s) => s.enabled).length}</small>
-          </div>
-        </div>
-        <div className="stat">
-          <div className="stat-label">影视源总数</div>
-          <div className="stat-value">
-            {sites.length}
-            <small>个</small>
-          </div>
-        </div>
-        <div className="stat">
-          <div className="stat-label">可用影视源</div>
-          <div className="stat-value">
-            {stats.usable}
-            <small>其中可搜索 {stats.searchable}</small>
-          </div>
-        </div>
-        <div className="stat">
-          <div className="stat-label">平均响应</div>
-          <div className="stat-value" style={{ color: stats.avg ? 'var(--success)' : undefined }}>
-            {stats.avg || '—'}
-            <small>{stats.avg ? 'ms' : `已测 ${stats.tested} 个`}</small>
-          </div>
         </div>
       </div>
 
