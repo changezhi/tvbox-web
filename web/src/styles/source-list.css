@@ -1,0 +1,43 @@
+/* ==========================================================================
+   配置源列表（首页「配置源状态」）
+   默认只露第一条，点整行或底部按钮展开／收起。
+   ========================================================================== */
+
+.source-list.is-collapsed > .list-row {
+  cursor: pointer;
+}
+
+.list-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 9px var(--gap-l);
+  border: none;
+  border-top: 1px solid var(--border);
+  background: var(--bg-2);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+
+.list-toggle:hover {
+  background: var(--bg-3);
+  color: var(--text);
+}
+
+.list-toggle-caret {
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform var(--dur) var(--ease);
+}
+
+.list-toggle[aria-expanded='true'] .list-toggle-caret {
+  transform: translateY(1px) rotate(-135deg);
+}

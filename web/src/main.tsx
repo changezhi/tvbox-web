@@ -6,6 +6,7 @@ import { installWebApi } from './api/webApi'
 import './styles/tokens.css'
 import './styles/global.css'
 import './styles/mobile.css'
+import './styles/source-list.css'
 
 /**
  * 网页版的入口。

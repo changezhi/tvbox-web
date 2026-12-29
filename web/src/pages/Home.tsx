@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import { SITE_TYPE_LABEL } from '@shared/siteLabels'
 import { Poster } from '@/components/Poster'
@@ -22,6 +22,9 @@ export function Home(): JSX.Element {
   const loadHomeSource = useApp((s) => s.loadHomeSource)
   const syncAll = useApp((s) => s.syncAll)
   const syncing = useApp((s) => s.syncing)
+  // 配置源列表默认只露一条，点一下再展开／收起
+  const [sourcesOpen, setSourcesOpen] = useState(false)
+  const sourcesCollapsible = sources.length > 1
 
   // 内容位要等站点列表就绪，所以不放进 init() 跟首屏一起等：
   // 先把统计和「继续观看」画出来，内容位在后台拉，回来了再补上。
@@ -241,28 +244,60 @@ export function Home(): JSX.Element {
           </div>
         </div>
         <div className="panel">
-          <div className="list">
-            {sources.map((source) => (
-              <div className="list-row" key={source.id}>
-                <span className={`dot ${source.error ? 'bad' : source.lastSync ? 'ok' : ''}`} />
-                <div className="list-row-main">
-                  <div className="list-row-title">{source.name}</div>
-                  <div className="list-row-sub">
-                    {source.kind === 'url' ? source.url : `本地文件 · ${source.url}`}
+          {sources.length ? (
+            <>
+              <div
+                className={`list source-list ${sourcesOpen ? 'is-open' : 'is-collapsed'}`}
+                onClick={!sourcesCollapsible || sourcesOpen ? undefined : () => setSourcesOpen(true)}
+                onKeyDown={
+                  !sourcesCollapsible || sourcesOpen
+                    ? undefined
+                    : (event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault()
+                          setSourcesOpen(true)
+                        }
+                      }
+                }
+                role={!sourcesCollapsible || sourcesOpen ? undefined : 'button'}
+                tabIndex={!sourcesCollapsible || sourcesOpen ? undefined : 0}
+                aria-expanded={sourcesCollapsible ? sourcesOpen : undefined}
+                title={!sourcesCollapsible || sourcesOpen ? undefined : '点击展开全部配置源'}
+              >
+                {(sourcesOpen ? sources : sources.slice(0, 1)).map((source) => (
+                  <div className="list-row" key={source.id}>
+                    <span className={`dot ${source.error ? 'bad' : source.lastSync ? 'ok' : ''}`} />
+                    <div className="list-row-main">
+                      <div className="list-row-title">{source.name}</div>
+                      <div className="list-row-sub">
+                        {source.kind === 'url' ? source.url : `本地文件 · ${source.url}`}
+                      </div>
+                    </div>
+                    {source.error ? (
+                      <span className="tag tag-danger" title={source.error}>
+                        同步失败
+                      </span>
+                    ) : null}
+                    <span className="tag tag-outline">{source.siteCount} 站</span>
+                    <span className="tag tag-outline">{source.liveCount} 直播</span>
+                    <span className="tag tag-outline">{source.parseCount} 解析</span>
+                    <span className="fs-12 text-3 nowrap">{relativeTime(source.lastSync)}</span>
                   </div>
-                </div>
-                {source.error ? (
-                  <span className="tag tag-danger" title={source.error}>
-                    同步失败
-                  </span>
-                ) : null}
-                <span className="tag tag-outline">{source.siteCount} 站</span>
-                <span className="tag tag-outline">{source.liveCount} 直播</span>
-                <span className="tag tag-outline">{source.parseCount} 解析</span>
-                <span className="fs-12 text-3 nowrap">{relativeTime(source.lastSync)}</span>
+                ))}
               </div>
-            ))}
-          </div>
+              {sourcesCollapsible ? (
+                <button
+                  type="button"
+                  className="list-toggle"
+                  aria-expanded={sourcesOpen}
+                  onClick={() => setSourcesOpen((open) => !open)}
+                >
+                  <span>{sourcesOpen ? '收起' : `展开全部 ${sources.length} 个配置源`}</span>
+                  <span className="list-toggle-caret" />
+                </button>
+              ) : null}
+            </>
+          ) : null}
         </div>
       </div>
 
