@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
-import { SITE_TYPE_LABEL } from '@shared/siteLabels'
 import { Poster } from '@/components/Poster'
 import { VodCard } from '@/components/VodCard'
 import { useApp } from '@/store/useApp'
@@ -298,30 +297,6 @@ export function Home(): JSX.Element {
               ) : null}
             </>
           ) : null}
-        </div>
-      </div>
-
-      <div className="section">
-        <div className="section-head">
-          <div className="section-title">影视源概览（按类型）</div>
-          <div className="section-more">
-            <NavLink to="/sites">全部影视源 →</NavLink>
-          </div>
-        </div>
-        <div className="stat-grid">
-          {([3, 1, 4, 0, 2] as const).map((type) => {
-            const group = sites.filter((s) => s.type === type)
-            if (!group.length) return null
-            return (
-              <div className="stat" key={type}>
-                <div className="stat-label">{SITE_TYPE_LABEL[type]}</div>
-                <div className="stat-value">
-                  {group.length}
-                  <small>启用 {group.filter((s) => s.enabled).length}</small>
-                </div>
-              </div>
-            )
-          })}
         </div>
       </div>
     </div>
