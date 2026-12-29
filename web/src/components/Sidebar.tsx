@@ -21,6 +21,7 @@ export function Sidebar(): JSX.Element {
     { to: '/', label: '首页', icon: 'home' },
     { to: '/search', label: '分类浏览', icon: 'grid' },
     { to: '/library', label: '收藏与历史', icon: 'star' },
+    { to: '/live', label: '电视直播', icon: 'live' },
     { to: '/sites', label: '影视源', icon: 'layers', count: enabledSites },
     { to: '/settings', label: '设置', icon: 'settings', count: sources.length || undefined }
   ]
