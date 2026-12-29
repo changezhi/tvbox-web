@@ -21,6 +21,7 @@ export function Sites(): JSX.Element {
   const [onlyEnabled, setOnlyEnabled] = useState(false)
   const [testing, setTesting] = useState<Record<string, boolean>>({})
   const [health, setHealth] = useState<Record<string, { ok: boolean; text: string }>>({})
+  const [disablingInvalid, setDisablingInvalid] = useState(false)
 
   const sourceNames = useMemo(
     () => Array.from(new Set(sites.map((s) => s.sourceName))).sort(),
@@ -48,7 +49,7 @@ export function Sites(): JSX.Element {
     })
   }, [sites, kw, typeFilter, sourceFilter, onlyEnabled])
 
-  async function test(site: Site): Promise<void> {
+  async function probe(site: Site): Promise<{ ok: boolean; message: string }> {
     setTesting((t) => ({ ...t, [site.key]: true }))
     try {
       const result = await window.api.sites.test(site.key)
@@ -56,7 +57,11 @@ export function Sites(): JSX.Element {
         ...h,
         [site.key]: { ok: result.ok, text: result.ok ? `${result.ms}ms · ${result.message}` : result.message }
       }))
-      if (!result.ok) notify(`${site.name}：${result.message}`, 'warn')
+      return { ok: result.ok, message: result.message }
+    } catch (err) {
+      const message = (err as Error).message || '测试失败'
+      setHealth((h) => ({ ...h, [site.key]: { ok: false, text: message } }))
+      return { ok: false, message }
     } finally {
       setTesting((t) => {
         const next = { ...t }
@@ -66,10 +71,44 @@ export function Sites(): JSX.Element {
     }
   }
 
+  async function test(site: Site): Promise<void> {
+    const result = await probe(site)
+    if (!result.ok) notify(`${site.name}：${result.message}`, 'warn')
+  }
+
   async function testAllVisible(): Promise<void> {
     const targets = filtered.filter((s) => !s.unsupported && s.enabled)
     for (const site of targets) await test(site)
     notify(`已测试 ${targets.length} 个站点`, 'success')
+  }
+
+  async function disableInvalid(): Promise<void> {
+    const targets = filtered.filter((s) => !s.unsupported && s.enabled)
+    if (!targets.length) {
+      notify('当前列表没有已启用的站点', 'warn')
+      return
+    }
+    setDisablingInvalid(true)
+    try {
+      const invalid: string[] = []
+      let cursor = 0
+      const worker = async (): Promise<void> => {
+        while (cursor < targets.length) {
+          const site = targets[cursor++]
+          const result = await probe(site)
+          if (!result.ok) invalid.push(site.key)
+        }
+      }
+      await Promise.all(Array.from({ length: Math.min(6, targets.length) }, () => worker()))
+      if (!invalid.length) {
+        notify(`已测试 ${targets.length} 个站点，没有无效源`, 'success')
+        return
+      }
+      await setSitesEnabled(invalid, false)
+      notify(`已测试 ${targets.length} 个站点，禁用 ${invalid.length} 个无效源`, 'success')
+    } finally {
+      setDisablingInvalid(false)
+    }
   }
 
   const enabledKeys = filtered.filter((s) => s.enabled).map((s) => s.key)
@@ -106,16 +145,29 @@ export function Sites(): JSX.Element {
           <button type="button" className="btn btn-sm" onClick={() => void refreshSites()}>
             <Icon name="refresh" size={14} /> 刷新列表
           </button>
-          <button type="button" className="btn btn-sm" onClick={() => void testAllVisible()}>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => void testAllVisible()}
+            disabled={disablingInvalid}
+          >
             <Icon name="check" size={14} /> 测试当前列表
           </button>
           <button
             type="button"
             className="btn btn-sm"
             onClick={() => void setSitesEnabled(enabledKeys, false)}
-            disabled={!enabledKeys.length}
+            disabled={disablingInvalid || !enabledKeys.length}
           >
             全部禁用
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => void disableInvalid()}
+            disabled={disablingInvalid || !enabledKeys.length}
+          >
+            {disablingInvalid ? <span className="spin" /> : null} 禁用无效源
           </button>
         </div>
       </div>
