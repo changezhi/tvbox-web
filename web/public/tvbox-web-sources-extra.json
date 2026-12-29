@@ -213,7 +213,7 @@
       "key": "无尽",
       "name": "无尽",
       "type": 3,
-      "api": "https://api.wujinapi.com/api/provide/vod/",
+      "api": "https://api.wujinapi.com/api.php/provide/vod/",
       "searchable": 1,
       "quickSearch": 1,
       "filterable": 1,
