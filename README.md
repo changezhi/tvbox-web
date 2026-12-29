@@ -101,8 +101,9 @@ node scripts/smoke.mjs --live
 已经用"分支发布"的方式配置好了，构建产物放在 `docs/`：
 
 ```bash
-node scripts/build-docs.mjs                          # 产物同步到 docs/
-node scripts/build-docs.mjs --engine https://你的后端地址   # 把后端地址编进产物
+node scripts/build-docs.mjs                          # 产物同步到 docs/（默认编入 https://tvbox-engine.netlify.app）
+node scripts/build-docs.mjs --engine https://你的后端地址   # 换成指定的后端地址
+node scripts/build-docs.mjs --no-engine              # 明确不带后端地址
 node scripts/push-to-github.mjs --owner <你> --repo <仓库名>  # 没有本地 git 时用它推
 ```
 
@@ -149,7 +150,7 @@ npx netlify-cli deploy --prod --dir docs --functions netlify/functions
 
 两条等价的路，任选：
 
-1. **构建时注入**（推荐）：`node scripts/build-docs.mjs --engine https://你的后端地址`，产物自带地址；
+1. **构建时注入**（`build-docs.mjs` 默认就是 `https://tvbox-engine.netlify.app`）：需要换地址时用 `node scripts/build-docs.mjs --engine https://你的后端地址`；
 2. **运行时带一次参数**：用 `https://<你的用户名>.github.io/<仓库名>/?engine=https://你的后端地址` 打开一次，地址会存进 localStorage。
 
 ### 验收
