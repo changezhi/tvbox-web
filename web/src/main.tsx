@@ -10,6 +10,15 @@ import './styles/mobile.css'
 import './styles/source-list.css'
 
 /**
+ * 网页版的入口。
+ *
+ * 与桌面端唯一的差别是这一行：先把 `window.api` 装上（桌面端由 preload 的
+ * contextBridge 提供）。之后渲染层的代码和桌面端完全一致。
+ * 路由仍然用 HashRouter —— GitHub Pages 没有服务端改写，hash 路由才不会 404。
+ *
+ * 站点不内置任何影视源：首次打开影视源列表为空，只有自己导入订阅后才有内容。
+ */
+/**
  * 手机浏览器（VIA、微信内置等）经常直接把原生 confirm 屏蔽掉，返回值永远是 false，
  * 于是设置页「删除」点了像没反应。这里接管 window.confirm：
  * 第一次拦住并提示「再点一次」，4 秒内对同一条提示再点一次就放行。
@@ -33,7 +42,7 @@ function installConfirmShim(): void {
     }, 3200)
   }
 
-  window.confirm = (message?: string): boolean => {
+  const shimmed = (message?: string): boolean => {
     const key = String(message ?? '')
     const now = Date.now()
     const at = pending.get(key)
@@ -46,17 +55,19 @@ function installConfirmShim(): void {
     showTip('再点一次「删除」即可确认')
     return false
   }
+
+  // 直接给 window.confirm 赋值在很多内核上不生效（原生方法挂在原型上），必须自己 define
+  try {
+    Object.defineProperty(window, 'confirm', {
+      value: shimmed,
+      configurable: true,
+      writable: true
+    })
+  } catch {
+    /* 实在改不了就算了，页面还有别的删除入口 */
+  }
 }
 
-/**
- * 网页版的入口。
- *
- * 与桌面端唯一的差别是这一行：先把 `window.api` 装上（桌面端由 preload 的
- * contextBridge 提供）。之后渲染层的代码和桌面端完全一致。
- * 路由仍然用 HashRouter —— GitHub Pages 没有服务端改写，hash 路由才不会 404。
- *
- * 站点不内置任何影视源：首次打开影视源列表为空，只有自己导入订阅后才有内容。
- */
 installWebApi()
 installAddressCleanup()
 installConfirmShim()
