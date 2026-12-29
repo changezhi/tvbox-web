@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client'
 import { HashRouter } from 'react-router-dom'
 import App from './App'
 import { installWebApi } from './api/webApi'
+import { installAddressCleanup } from './utils/urlInput'
 import './styles/tokens.css'
 import './styles/global.css'
 import './styles/mobile.css'
@@ -18,6 +19,7 @@ import './styles/source-list.css'
  * 站点不内置任何影视源：首次打开影视源列表为空，只有自己导入订阅后才有内容。
  */
 installWebApi()
+installAddressCleanup()
 
 ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
   <React.StrictMode>
