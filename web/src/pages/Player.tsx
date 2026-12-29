@@ -7,6 +7,8 @@ import { Icon } from '@/components/icons'
 import { detailKey, findSourceGroup, useApp } from '@/store/useApp'
 import { createArt } from '@/utils/artplayer'
 import { isDirectMedia, isHls, pickPlayableLine } from '@/utils/media'
+import { formatClock } from '@/utils/format'
+import { copyText } from '@/utils/hardening'
 
 export function Player(): JSX.Element {
   const params = useParams()
@@ -42,6 +44,29 @@ export function Player(): JSX.Element {
   const site = sites.find((s) => s.key === siteKey)
   const line = detail?.lines[lineIndex]
   const episode = line?.episodes[epIndex]
+
+  // 续播：上次在同一个站点看同一部片时记下的进度。同一集优先，
+  // 换集了就退回「这部剧最近看的那一集」的进度（一般是刚看完的那集）。
+  const history = useApp((s) => s.history)
+  const resumeFrom = useMemo(() => {
+    const items = history.flatMap((g) => g.items)
+    const same = items.filter((i) => i.siteKey === siteKey && i.vodId === vodId)
+    if (!same.length) return 0
+    const exact = same.find((i) => i.epName === episode?.name)
+    const best = exact ?? same.slice().sort((a, b) => b.updatedAt - a.updatedAt)[0]
+    if (!best?.position || best.position < 30) return 0
+    if (best.duration && best.position > best.duration - 20) return 0
+    return best.position
+  }, [history, siteKey, vodId, episode?.name])
+  const resumeRef = useRef(0)
+  resumeRef.current = resumeFrom
+  const autoJumped = useRef(false)
+  const detailRef = useRef(detail)
+  detailRef.current = detail
+  const navRef = useRef(navigate)
+  navRef.current = navigate
+  /** 点「重试」时加一，让播放器 effect 重新跑一遍 */
+  const [attempt, setAttempt] = useState(0)
 
   const referer = useMemo(() => {
     const api = site?.api ?? ''
@@ -89,15 +114,21 @@ export function Player(): JSX.Element {
     let alive = true
     let art: Artplayer | null = null
     let lastSaved = 0
+    let lastPos = -1
+    let retried = 0
     const raw = episode.url
 
-    // 观看记录：进播放页就先记一条（position 0），之后由 timeupdate 定时刷新进度。
-    // 用 5 秒节流，否则 timeupdate 每 250ms 触发一次会把 store 和磁盘写爆。
+    // 观看记录：进播放页先记一条（position 0），之后由 timeupdate 定时刷新进度。
+    // 10 秒节流 + 位置没动就不写：timeupdate 每 250ms 一次，每次都是一轮 JSON
+    // 序列化 + localStorage 写入，5 秒一写在中低端手机上仍然偏重。
     const save = (force = false): void => {
       if (!art) return
       const now = Date.now()
-      if (!force && now - lastSaved < 5000) return
+      const pos = Math.floor(art.currentTime || 0)
+      if (!force && now - lastSaved < 10000) return
+      if (!force && Math.abs(pos - lastPos) < 3) return
       lastSaved = now
+      lastPos = pos
       void recordHistory({
         siteKey,
         siteName: site?.name ?? siteKey,
@@ -107,18 +138,90 @@ export function Player(): JSX.Element {
         lineIndex,
         epIndex,
         epName: episode.name,
-        position: Math.floor(art.currentTime || 0),
+        position: pos,
         duration: Number.isFinite(art.duration) ? Math.floor(art.duration) : 0
       })
+    }
+
+    /**
+     * 续播：有进度就先跳过去，别让人从头看一遍。
+     * 优先用 store 里已加载的进度；store 还没 init 完（从外链直接进播放页时就是这样）
+     * 就直接问一次 api —— 否则会一边从头播、一边把旧进度覆盖成 0。
+     */
+    const applyResume = async (player: Artplayer): Promise<void> => {
+      let target = resumeRef.current
+      if (!target) {
+        try {
+          const lib = await window.api.library.get()
+          const items = lib.history.flatMap((group) => group.items)
+          const same = items.filter((i) => i.siteKey === siteKey && i.vodId === vodId)
+          const exact = same.find((i) => i.epName === episode.name)
+          const best = exact ?? same.slice().sort((a, b) => b.updatedAt - a.updatedAt)[0]
+          if (
+            best?.position &&
+            best.position > 30 &&
+            (!best.duration || best.position < best.duration - 20)
+          ) {
+            target = best.position
+          }
+        } catch {
+          /* 读不到历史就从头播 */
+        }
+      }
+      if (!alive) return
+      if (target > 30) {
+        const seek = (): void => {
+          if (!Number.isFinite(player.duration) || player.duration <= target + 15) return
+          try {
+            player.currentTime = target
+            setHint(`接着上次看到 ${formatClock(target)} 的位置继续播放`)
+          } catch {
+            /* metadata 没就绪时部分内核会拒绝 seek，忽略即可 */
+          }
+        }
+        if (player.duration) seek()
+        else player.once('video:loadedmetadata', seek)
+      }
+      // 等历史读完再记这一条，避免一进来就把上次的进度覆盖成 0
+      save(true)
     }
 
     const mount = (url: string): void => {
       art = createArt(el, { url, referer, accent: settings?.accent })
       artRef.current = art
+      void applyResume(art)
       art.on('video:error', () => {
+        // 先自愈：同一条地址重挂一次（多数是瞬时断流）
+        if (retried < 1) {
+          retried++
+          const again = art
+          window.setTimeout(() => {
+            if (!alive || !again) return
+            try {
+              again.url = url
+            } catch {
+              /* 个别内核不接受切地址，交给下一层兜底 */
+            }
+          }, 600)
+          return
+        }
+        // 还不行就自动换到另一条看起来是直链的线路，集数保持不变
+        const lines = detailRef.current?.lines ?? []
+        const alt = pickPlayableLine(lines)
+        if (!autoJumped.current && alt >= 0 && alt !== lineIndex) {
+          autoJumped.current = true
+          setError('这条线路断了，正在自动换到另一条线路（集数不变）…')
+          window.setTimeout(() => {
+            if (!alive) return
+            navRef.current(
+              `/play/${encodeURIComponent(siteKey)}/${encodeURIComponent(vodId)}/${alt}/${epIndex}`,
+              { replace: true }
+            )
+          }, 900)
+          return
+        }
         setError('视频加载失败，可能是地址已失效、需要 Referer，或者需要解析接口。')
       })
-      save(true)
       art.on('video:timeupdate', () => save())
       art.on('video:pause', () => save(true))
       art.on('video:ended', () => save(true))
@@ -150,17 +253,27 @@ export function Player(): JSX.Element {
         if (alive) setResolving(false)
       }
     }
+    // 切后台 / 关页面时补一次，避免刚看的那几分钟没记上
+    const onVisibility = (): void => {
+      if (document.visibilityState === 'hidden') save(true)
+    }
+    const onPageHide = (): void => save(true)
+    document.addEventListener('visibilitychange', onVisibility)
+    window.addEventListener('pagehide', onPageHide)
+
     void boot()
 
     return () => {
       alive = false
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('pagehide', onPageHide)
       artRef.current = null
       art?.destroy(false)
     }
     // 依赖只留 url / referer / accent：把 detail 的字段放进依赖会让详情加载完成后
     // 重建播放器实例，正在播的流会被打断。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [episode?.url, referer, settings?.accent])
+  }, [episode?.url, referer, settings?.accent, attempt])
 
   const openExternal = useCallback(async (): Promise<void> => {
     if (!episode) return
@@ -224,9 +337,10 @@ export function Player(): JSX.Element {
     const better = pickPlayableLine(detail.lines)
     if (better === 0) return
     autoFixed.current = key
-    navigate(`/play/${encodeURIComponent(siteKey)}/${encodeURIComponent(vodId)}/${better}/0`, {
-      replace: true
-    })
+    navigate(
+      `/play/${encodeURIComponent(siteKey)}/${encodeURIComponent(vodId)}/${better}/${epIndex}`,
+      { replace: true }
+    )
   }, [detail, lineIndex, epIndex, siteKey, vodId, navigate])
 
   // 当前线路放不了、但另一条线路看起来是直链时，给一个一键切换的入口。
@@ -353,9 +467,8 @@ export function Player(): JSX.Element {
               type="button"
               className="btn btn-sm"
               onClick={() => {
-                void navigator.clipboard.writeText(episode.url).then(
-                  () => setHint('地址已复制到剪贴板'),
-                  () => setHint('复制失败，可以手动选中下面的地址')
+                void copyText(episode.url).then((ok) =>
+                  setHint(ok ? '地址已复制到剪贴板' : '复制失败，可以手动选中下面的地址')
                 )
               }}
             >
@@ -363,13 +476,24 @@ export function Player(): JSX.Element {
             </button>
           </div>
 
-          {error ? <div className="banner banner-danger">{error}</div> : null}
+          {error ? (
+            <div className="banner banner-danger">
+              {error}
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setAttempt((n) => n + 1)}
+              >
+                重试
+              </button>
+            </div>
+          ) : null}
 
           {!direct && betterLine >= 0 ? (
             <div className="banner banner-info">
               这条线路放不出来时，可以试试
               <Link
-                to={`/play/${encodeURIComponent(siteKey)}/${encodeURIComponent(vodId)}/${betterLine}/0`}
+                to={`/play/${encodeURIComponent(siteKey)}/${encodeURIComponent(vodId)}/${betterLine}/${epIndex}`}
               >
                 「{detail.lines[betterLine].name}」
               </Link>
@@ -433,7 +557,7 @@ export function Player(): JSX.Element {
                       key={`${v.siteKey}/${v.vod_id}`}
                       className="chip chip-source"
                       title={`${title} · 点一下换到这个源`}
-                      to={`/play/${encodeURIComponent(v.siteKey)}/${encodeURIComponent(v.vod_id)}/0/0`}
+                      to={`/play/${encodeURIComponent(v.siteKey)}/${encodeURIComponent(v.vod_id)}/0/${epIndex}`}
                     >
                       {v.siteName}
                     </Link>

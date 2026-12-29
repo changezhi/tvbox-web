@@ -7,6 +7,21 @@ import { isHls } from '@/utils/media'
  * 最容易踩的坑写在下面 createArt 里。
  */
 
+/**
+ * 网络能力粗判：手机流量、省流模式、2G/3G 时不追高画质。
+ * 之前无论什么网络都直接顶到最高档，地铁上经常一卡一卡、缓冲圈转不停。
+ */
+function networkTier(): { slow: boolean; capHeight: number; estimate: number } {
+  const conn = (navigator as unknown as {
+    connection?: { saveData?: boolean; effectiveType?: string; downlink?: number }
+  }).connection
+  const type = conn?.effectiveType ?? ''
+  const slow = conn?.saveData === true || /(^|-)2g$|(^|-)3g$/.test(type) || (conn?.downlink ?? 10) < 2
+  return slow
+    ? { slow: true, capHeight: 480, estimate: 800_000 }
+    : { slow: false, capHeight: 720, estimate: 2_500_000 }
+}
+
 /** 给 hls.js 的分片请求带上 Referer：不少 CDN 会校验来源 */
 function makeM3u8Loader(referer?: string) {
   return function playM3u8(video: HTMLVideoElement, url: string, art: Artplayer): void {
@@ -32,13 +47,15 @@ function makeM3u8Loader(referer?: string) {
       }
       if (dead) return
       if (Hls.isSupported()) {
+        const tier = networkTier()
         const hls = new Hls({
-          maxBufferLength: 30,
+          maxBufferLength: tier.slow ? 20 : 30,
           manifestLoadingTimeOut: 15000,
-          // 默认 abrEwmaDefaultEstimate 是 500kbps：多档直播会先从最低档起播，
-          // 糊着放好几秒才慢慢往上爬。实测公开 IPTV 的 master 播放列表里
-          // 多档的虽然只占少数，但档位差距能到 3 倍（691k–2231k），值得起播就给足。
-          abrEwmaDefaultEstimate: 4_000_000,
+          // 起播码率估计：之前固定给到 4Mbps，手机流量上一上来就顶高清，卡成 PPT。
+          // 现在按网络分级给，普通网络 2.5Mbps、弱网 800kbps，之后照样交给 ABR 自适应。
+          abrEwmaDefaultEstimate: tier.estimate,
+          // 不让 ABR 挑超出播放器尺寸太多的档位（手机竖屏没必要 4K）
+          capLevelToPlayerSize: true,
           // 直播断流大多是短暂丢包，多给几次重试
           manifestLoadingMaxRetry: 3,
           levelLoadingMaxRetry: 4,
@@ -59,19 +76,24 @@ function makeM3u8Loader(referer?: string) {
 
         hls.on(Hls.Events.MANIFEST_PARSED, (_event, data) => {
           if (data.levels.length < 2) return
-          // 挑分辨率最高的那一档（height 优先，其次码率），而不是简单地取最后一档
-          let best = 0
-          let bestScore = (data.levels[0].height ?? 0) * 1e6 + (data.levels[0].bitrate ?? 0)
-          for (let i = 1; i < data.levels.length; i++) {
-            const score = (data.levels[i].height ?? 0) * 1e6 + (data.levels[i].bitrate ?? 0)
-            if (score > bestScore) {
-              best = i
-              bestScore = score
+          // 起播不再直接顶最高档：按网络能力选一档「够清晰但不至于卡」的，
+          // 弱网 480p 附近、普通网络 720p 附近；之后仍交给 ABR 自己往上/往下走。
+          const cap = tier.capHeight
+          let pick = 0
+          let bestDiff = Number.POSITIVE_INFINITY
+          data.levels.forEach((level, index) => {
+            const height = level.height ?? 0
+            // 明显高出目标太多的档位直接不考虑（4K/1080p 在手机上性价比很低）
+            if (height && height > cap * 1.4) return
+            const diff = Math.abs((height || cap) - cap)
+            if (diff < bestDiff) {
+              bestDiff = diff
+              pick = index
             }
-          }
+          })
           // 用 nextLevel 而不是 currentLevel：currentLevel 会把 ABR 钉死在这一档，
           // nextLevel 只影响下一片，网速跟不上时 ABR 还能自己降回来。
-          if (best > 0) hls.nextLevel = best
+          hls.nextLevel = pick
         })
 
         let recovered = 0
