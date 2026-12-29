@@ -534,6 +534,14 @@ const emptyStat = (): ParseInfo['stat'] => ({ ok: 0, fail: 0, lastOk: 0, lastMs:
  * 这里把两个接口拼成「大类 → 子分类 → 列表」，并做跨站归并。
  * ------------------------------------------------------------------ */
 
+/**
+ * 分类栏最前面的「全部」。
+ *
+ * 它不是一个真实分类：选中它就等于「不限定分类」，每个站点走「最近更新」
+ * （请求不带 typeId），站点只需发一次请求，比逐个分类挨个查便宜得多。
+ */
+export const ALL_CATEGORY = '全部'
+
 /** 各站叫法归一 */
 const CATEGORY_ALIAS: Record<string, string> = {
   韩国剧: '韩剧',
@@ -972,18 +980,35 @@ const api: DesktopApi = {
     },
     async browse(bucket, sub = '', page = 1, options) {
       const buckets = await ensureCategories()
-      const target = buckets.find((b) => b.name === bucket)
-      if (!target) throw new Error(`没有读到「${bucket}」这个分类，先到「影视源」页测一下站点`)
-      const picked = sub ? target.subs.filter((s) => s.name === sub) : target.subs
-      if (!picked.length) throw new Error(`「${bucket}」下没有「${sub}」这个子分类`)
+      // 最前面的「全部」不分大类：每个站点只发一次「最近更新」请求
+      const everything = bucket === ALL_CATEGORY
+      const target = everything ? undefined : buckets.find((b) => b.name === bucket)
+      if (!everything && !target) {
+        throw new Error(`没有读到「${bucket}」这个分类，先到「影视源」页测一下站点`)
+      }
+      const picked = everything || !target ? [] : sub ? target.subs.filter((s) => s.name === sub) : target.subs
+      if (!everything && target && !picked.length) {
+        throw new Error(`「${bucket}」下没有「${sub}」这个子分类`)
+      }
 
-      // 「全部」= 该大类下每个子分类都查一遍；子分类多时只取前 8 个，避免一次发太多请求
       const grouped = new Map<string, { siteName: string; ids: string[] }>()
-      for (const s of picked.slice(0, 8)) {
-        for (const cs of s.sites) {
-          const g = grouped.get(cs.siteKey)
-          if (!g) grouped.set(cs.siteKey, { siteName: cs.siteName, ids: [...cs.typeIds] })
-          else for (const id of cs.typeIds) if (!g.ids.includes(id)) g.ids.push(id)
+      if (everything) {
+        // 目录里出现过的站点都算进来；ids 留空 → 请求时不带 typeId，即「最近更新」
+        for (const b of buckets) {
+          for (const s of b.subs) {
+            for (const cs of s.sites) {
+              if (!grouped.has(cs.siteKey)) grouped.set(cs.siteKey, { siteName: cs.siteName, ids: [] })
+            }
+          }
+        }
+      } else {
+        // 大类下的「全部子分类」= 每个子分类都查一遍；子分类多时只取前 8 个，避免一次发太多请求
+        for (const s of picked.slice(0, 8)) {
+          for (const cs of s.sites) {
+            const g = grouped.get(cs.siteKey)
+            if (!g) grouped.set(cs.siteKey, { siteName: cs.siteName, ids: [...cs.typeIds] })
+            else for (const id of cs.typeIds) if (!g.ids.includes(id)) g.ids.push(id)
+          }
         }
       }
 

@@ -539,6 +539,11 @@
   font-size: 15px;
   font-weight: 600;
   color: var(--text);
+  /* 加上「全部」之后大类是 5 个：窄窗口下宁可压缩字宽也不换行 */
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .cat-card.active .cat-name {
@@ -549,11 +554,36 @@
   margin-bottom: var(--gap-xl);
 }
 
-/* 选中大类之后出现的子分类条 */
+/* 选中大类之后出现的子分类条。
+   始终一行、不换行：按钮先按内容分配宽度，装不下就整体收缩（每个至少留 3em，
+   不至于缩成一个字），再装不下才横向轻滑，绝不折成两排。 */
 .sub-bar {
   margin-bottom: var(--gap-l);
   padding-top: var(--gap-s);
   border-top: 1px solid var(--border);
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.sub-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.chips.sub-bar > .chip {
+  flex: 0 1 auto;
+  /* 收缩下限：宁可整条轻轻横滑，也不把名字压成两三个字加省略号 */
+  min-width: min-content;
+  padding: 0 8px;
+  justify-content: center;
+}
+
+.chips.sub-bar > .chip .chip-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .load-more {

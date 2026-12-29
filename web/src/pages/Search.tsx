@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { ALL_CATEGORY } from '@/api/webApi'
 import { EmptyState } from '@/components/EmptyState'
 import { VodCard } from '@/components/VodCard'
 import { Icon } from '@/components/icons'
@@ -64,15 +65,19 @@ export function Search(): JSX.Element {
 
   const pickBucket = useCallback(
     (name: string) => {
-      // 「全部」要把每个子分类都查一遍（电影就有 8 个），慢得多。
-      // 所以点到多子分类的大类时先默认落在第一个子分类上，想全看再点「全部」。
+      // 最前面的「全部」不分大类：各站点按最近更新返回一页，不用选子分类。
+      // 「电影」这种多子分类的大类，先默认落在第一个子分类上，想全看再点它下面的「全部」。
+      if (name === ALL_CATEGORY) {
+        void browseCategory(ALL_CATEGORY, '')
+        return
+      }
       const bucket = categories.find((c) => c.name === name)
       void browseCategory(name, bucket && bucket.subs.length > 1 ? bucket.subs[0].name : '')
     },
     [categories, browseCategory]
   )
 
-  // 进分类目录时默认选中第一个大类（落到它的第一个子分类），不用用户再点一下。
+  // 进分类目录时默认选中「全部」，用户再点电影 / 电视剧细化。
   // 只自动选一次：用户点「清空结果」后保持清空状态；带着关键词进搜索结果后回来会重新允许。
   const autoPicked = useRef(false)
   useEffect(() => {
@@ -83,7 +88,7 @@ export function Search(): JSX.Element {
     if (autoPicked.current || categoriesLoading || !categories.length || !usable.length) return
     autoPicked.current = true
     if (browse.bucket) return
-    pickBucket(categories[0].name)
+    pickBucket(ALL_CATEGORY)
   }, [wdParam, categoriesLoading, categories, usable.length, browse.bucket, pickBucket])
 
   const isBrowsing = !wdParam
@@ -338,6 +343,15 @@ export function Search(): JSX.Element {
 function BrowseSub(): JSX.Element {
   const categories = useApp((s) => s.categories)
   const browse = useApp((s) => s.browse)
+  if (browse.bucket === ALL_CATEGORY) {
+    const siteCount = browse.results.filter((r) => r.ok).length
+    const total = browse.results.reduce((n, r) => n + r.list.length, 0)
+    return (
+      <>
+        「{ALL_CATEGORY}」· 来自 {siteCount} 个站点 · 累计 {total} 条
+      </>
+    )
+  }
   if (browse.bucket) {
     const bucket = categories.find((c) => c.name === browse.bucket)
     const picked = browse.sub
@@ -371,7 +385,7 @@ function SubBar(): JSX.Element | null {
         className={`chip ${browse.sub ? '' : 'active'}`}
         onClick={() => void browseCategory(bucket.name, '')}
       >
-        全部
+        <span className="chip-label">全部</span>
       </button>
       {bucket.subs.map((s) => (
         <button
@@ -381,7 +395,7 @@ function SubBar(): JSX.Element | null {
           title={`${s.sites.length} 个站点里有这个子分类`}
           onClick={() => void browseCategory(bucket.name, browse.sub === s.name ? '' : s.name)}
         >
-          {s.name}
+          <span className="chip-label">{s.name}</span>
         </button>
       ))}
     </div>
@@ -426,6 +440,14 @@ function CategoryBar({
   }
   return (
     <div className="cat-grid">
+      <button
+        type="button"
+        className={`cat-card ${active === ALL_CATEGORY ? 'active' : ''}`}
+        title="不限分类，各站点按最近更新返回"
+        onClick={() => onPick(ALL_CATEGORY)}
+      >
+        <span className="cat-name">{ALL_CATEGORY}</span>
+      </button>
       {categories.map((c) => (
         <button
           key={c.name}

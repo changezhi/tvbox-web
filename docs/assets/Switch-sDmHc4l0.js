@@ -1,1 +1,0 @@
-import{j as r}from"./vendor-BxbEWQtq.js";function a({checked:t,onChange:s,disabled:o,title:n}){return r.jsx("button",{type:"button",className:`switch${t?" on":""}`,disabled:o,title:n,"aria-pressed":t,onClick:()=>s(!t)})}export{a as S};
