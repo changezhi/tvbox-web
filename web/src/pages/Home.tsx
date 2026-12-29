@@ -55,13 +55,13 @@ export function Home(): JSX.Element {
         <h1 className="hero-title">TVBox Desktop</h1>
         <div className="hero-actions">
           <NavLink to="/settings" className="btn btn-primary">
-            管理配置源
+            配置源
           </NavLink>
           <NavLink to="/sites" className="btn">
-            管理影视源（{stats.usable}）
+            影视源
           </NavLink>
           <button type="button" className="btn" disabled={busy} onClick={() => void syncAll()}>
-            {busy ? <span className="spin" /> : <Icon name="refresh" size={15} />} 同步全部配置
+            {busy ? <span className="spin" /> : <Icon name="refresh" size={15} />} 同步配置
           </button>
           <button
             type="button"
@@ -69,7 +69,7 @@ export function Home(): JSX.Element {
             disabled={homeLoading || homeSourceLoading}
             onClick={() => (homeSiteKey ? void loadHomeSource(homeSiteKey) : void loadHome(true))}
           >
-            {homeLoading || homeSourceLoading ? <span className="spin" /> : <Icon name="refresh" size={15} />} 刷新内容位
+            {homeLoading || homeSourceLoading ? <span className="spin" /> : <Icon name="refresh" size={15} />} 刷新内容
           </button>
         </div>
       </div>
