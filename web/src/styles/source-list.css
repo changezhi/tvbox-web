@@ -1,33 +1,65 @@
+/* ==========================================================================
+   配置源列表（首页「配置源状态」）
+   默认只露第一条，点整行或底部按钮展开／收起。
+   ========================================================================== */
+
+.source-list.is-collapsed > .list-row {
+  cursor: pointer;
+}
+
 .list-toggle {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   width: 100%;
-  padding: 10px 0 4px;
-  border: 0;
-  background: transparent;
+  padding: 9px var(--gap-l);
+  border: none;
+  border-top: 1px solid var(--border);
+  background: var(--bg-2);
   color: var(--text-2);
-  font: inherit;
-  font-size: 12.5px;
+  font-size: 12px;
+  font-weight: 500;
   cursor: pointer;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
 }
 
 .list-toggle:hover {
-  color: var(--accent);
+  background: var(--bg-3);
+  color: var(--text);
 }
 
 .list-toggle-caret {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-right: 1.5px solid currentColor;
   border-bottom: 1.5px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform var(--dur) var(--ease);
+}
+
+.list-toggle[aria-expanded='true'] .list-toggle-caret {
   transform: translateY(1px) rotate(-135deg);
 }
 
 /* 首页/搜索这类长列表：离屏卡片跳过渲染，手机上滚很长也不会把整页都留在内存里 */
 .vod-card {
   content-visibility: auto;
-  contain-intrinsic-size: 300px;
+  contain-intrinsic-size: auto 260px;
+}
+
+/*
+ * 横向内容行例外：一行里排在屏幕外的卡片如果也被跳过渲染，
+ * 浏览器要按 estimated 高度给它们占位（原来写死 300px），整行就被撑高，
+ * 行尾露出一大条空白——首页两个分区之间那块“空档”就是这么来的。
+ * 一行只有 20 张，直接正常渲染，行高就跟着卡片实际高度走。
+ */
+.home-row > .vod-card {
+  content-visibility: visible;
+  contain-intrinsic-size: auto;
+}
+
+/* 相邻分区之间留白收紧（原来 24px），首页看起来不再隔一大截 */
+.section + .section {
+  margin-top: var(--gap-l);
 }
