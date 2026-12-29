@@ -1,0 +1,51 @@
+name: build-docs
+
+# 源码改动后自动重建 docs/ 并提交。GitHub Pages 从 main 分支的 docs/ 发布，
+# 所以改完前端不需要在本地手动跑 build 再推一次。
+on: 
+  push:
+    branches: [main]
+    paths:
+      - 'web/**'
+      - 'worker/**'
+      - 'shared/**'
+      - 'scripts/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-docs
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install web dependencies
+        working-directory: web
+        run: npm ci --no-audit --no-fund
+
+      - name: Build docs
+        run: node scripts/build-docs.mjs
+
+      - name: Commit docs
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A docs
+          if git diff --cached --quiet; then
+            echo "docs 没有变化，跳过提交"
+          else
+            git commit -m "chore: 自动重建 docs"
+            git push
+          fi
