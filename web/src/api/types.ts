@@ -79,7 +79,7 @@ export interface DesktopApi {
       bucket: string,
       sub?: string,
       page?: number,
-      options?: { onResult?: (result: SiteSearchResult) => void }
+      options?: { onResult?: (result: SiteSearchResult) => void; signal?: AbortSignal }
     ) => Promise<CategoryPage>
   }
   home: {

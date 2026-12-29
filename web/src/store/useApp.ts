@@ -128,6 +128,9 @@ const staleCatalog = () => ({
 /** 同 searchRunId：连点两个分类时，先发起的那一批要闭嘴 */
 let browseRunId = 0
 
+/** 当前分类浏览这一批请求的取消句柄：换分类 / 清空时真正中止还在飞的请求 */
+let browseAbort: AbortController | null = null
+
 /**
  * 后台预取的下一页。
  *
@@ -146,7 +149,7 @@ function startBrowsePrefetch(bucket: string, sub: string, page: number, pageCoun
   if (!bucket || page < 1 || page > pageCount) return
   const key = prefetchKey(bucket, sub, page)
   if (browsePrefetch?.key === key) return
-  const promise = window.api.category.browse(bucket, sub, page)
+  const promise = window.api.category.browse(bucket, sub, page, { signal: browseAbort?.signal })
   // 预取失败不弹提示：用户还没滚到那儿，真翻页时会再走一次正常流程并如实报错
   promise.catch(() => undefined)
   browsePrefetch = { key, promise }
@@ -619,8 +622,9 @@ export const useApp = create<AppState>((set, get) => ({
   },
 
   clearSearch() {
-    // 让还在路上的那一批结果作废
+    // 让还在路上的那一批结果作废，并真正中止它们的后端请求
     searchRunId++
+    void window.api.search.cancel()
     set({ search: emptySearch() })
   },
 
@@ -646,8 +650,11 @@ export const useApp = create<AppState>((set, get) => ({
 
   async browseCategory(bucket, sub = '') {
     const runId = ++browseRunId
-    // 换分类就把手上那份预取作废
+    // 换分类就把手上那份预取作废，并中止上一批还在飞的请求
     browsePrefetch = null
+    browseAbort?.abort()
+    const controller = new AbortController()
+    browseAbort = controller
     // 「全部」会同时查多个站点：哪个站点先回来就先合并渲染，不等全部返回
     const progress = new Map<string, SiteSearchResult>()
     set({ browse: { ...emptyBrowse(), bucket, sub, running: true } })
@@ -659,7 +666,8 @@ export const useApp = create<AppState>((set, get) => ({
           set((s) => ({
             browse: { ...s.browse, results: [...progress.values()] }
           }))
-        }
+        },
+        signal: controller.signal
       })
       if (runId !== browseRunId) return
       // 兜底：若某个实现没走 onResult，最终结果里也补齐
@@ -695,7 +703,9 @@ export const useApp = create<AppState>((set, get) => ({
       // 首屏之后我们已经在后台把这一页拉好了，直接取现成的；没取到才自己发请求
       const page =
         takeBrowsePrefetch(current.bucket, current.sub, next) ??
-        window.api.category.browse(current.bucket, current.sub, next)
+        window.api.category.browse(current.bucket, current.sub, next, {
+          signal: browseAbort?.signal
+        })
       const resolved = await page
       if (runId !== browseRunId) return
       set((s) => {
@@ -742,6 +752,8 @@ export const useApp = create<AppState>((set, get) => ({
   clearBrowse() {
     browseRunId++
     browsePrefetch = null
+    browseAbort?.abort()
+    browseAbort = null
     set({ browse: emptyBrowse() })
   },
 

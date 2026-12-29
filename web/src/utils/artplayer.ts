@@ -1,5 +1,5 @@
 import Artplayer from 'artplayer'
-import Hls from 'hls.js'
+import type Hls from 'hls.js'
 import { isHls } from '@/utils/media'
 
 /**
@@ -15,73 +15,89 @@ function makeM3u8Loader(referer?: string) {
       host.hls.destroy()
       host.hls = undefined
     }
-    if (Hls.isSupported()) {
-      const hls = new Hls({
-        maxBufferLength: 30,
-        manifestLoadingTimeOut: 15000,
-        // 默认 abrEwmaDefaultEstimate 是 500kbps：多档直播会先从最低档起播，
-        // 糊着放好几秒才慢慢往上爬。实测公开 IPTV 的 master 播放列表里
-        // 多档的虽然只占少数，但档位差距能到 3 倍（691k–2231k），值得起播就给足。
-        abrEwmaDefaultEstimate: 4_000_000,
-        // 直播断流大多是短暂丢包，多给几次重试
-        manifestLoadingMaxRetry: 3,
-        levelLoadingMaxRetry: 4,
-        fragLoadingMaxRetry: 4,
-        xhrSetup: referer
-          ? (xhr): void => {
-              try {
-                xhr.setRequestHeader('Referer', referer)
-              } catch {
-                /* 某些环境不允许设置，忽略 */
+    // hls.js 体积很大（占 player-libs 的大头），只有真的播 m3u8 时才加载
+    let dead = false
+    art.on('destroy', () => {
+      dead = true
+      host.hls?.destroy()
+      host.hls = undefined
+    })
+    void (async () => {
+      let Hls: typeof import('hls.js').default
+      try {
+        Hls = (await import('hls.js')).default
+      } catch {
+        if (!dead) art.notice.show = '播放器组件加载失败，请刷新页面重试'
+        return
+      }
+      if (dead) return
+      if (Hls.isSupported()) {
+        const hls = new Hls({
+          maxBufferLength: 30,
+          manifestLoadingTimeOut: 15000,
+          // 默认 abrEwmaDefaultEstimate 是 500kbps：多档直播会先从最低档起播，
+          // 糊着放好几秒才慢慢往上爬。实测公开 IPTV 的 master 播放列表里
+          // 多档的虽然只占少数，但档位差距能到 3 倍（691k–2231k），值得起播就给足。
+          abrEwmaDefaultEstimate: 4_000_000,
+          // 直播断流大多是短暂丢包，多给几次重试
+          manifestLoadingMaxRetry: 3,
+          levelLoadingMaxRetry: 4,
+          fragLoadingMaxRetry: 4,
+          xhrSetup: referer
+            ? (xhr): void => {
+                try {
+                  xhr.setRequestHeader('Referer', referer)
+                } catch {
+                  /* 某些环境不允许设置，忽略 */
+                }
               }
+            : undefined
+        })
+        hls.loadSource(url)
+        hls.attachMedia(video)
+        host.hls = hls
+
+        hls.on(Hls.Events.MANIFEST_PARSED, (_event, data) => {
+          if (data.levels.length < 2) return
+          // 挑分辨率最高的那一档（height 优先，其次码率），而不是简单地取最后一档
+          let best = 0
+          let bestScore = (data.levels[0].height ?? 0) * 1e6 + (data.levels[0].bitrate ?? 0)
+          for (let i = 1; i < data.levels.length; i++) {
+            const score = (data.levels[i].height ?? 0) * 1e6 + (data.levels[i].bitrate ?? 0)
+            if (score > bestScore) {
+              best = i
+              bestScore = score
             }
-          : undefined
-      })
-      hls.loadSource(url)
-      hls.attachMedia(video)
-      host.hls = hls
+          }
+          // 用 nextLevel 而不是 currentLevel：currentLevel 会把 ABR 钉死在这一档，
+          // nextLevel 只影响下一片，网速跟不上时 ABR 还能自己降回来。
+          if (best > 0) hls.nextLevel = best
+        })
 
-      hls.on(Hls.Events.MANIFEST_PARSED, (_event, data) => {
-        if (data.levels.length < 2) return
-        // 挑分辨率最高的那一档（height 优先，其次码率），而不是简单地取最后一档
-        let best = 0
-        let bestScore = (data.levels[0].height ?? 0) * 1e6 + (data.levels[0].bitrate ?? 0)
-        for (let i = 1; i < data.levels.length; i++) {
-          const score = (data.levels[i].height ?? 0) * 1e6 + (data.levels[i].bitrate ?? 0)
-          if (score > bestScore) {
-            best = i
-            bestScore = score
+        let recovered = 0
+        hls.on(Hls.Events.ERROR, (_event, data) => {
+          if (!data.fatal) return
+          // 直播流断线是常态，先自己救两次，救不回来才告诉用户
+          if (recovered < 2) {
+            if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+              recovered++
+              hls.startLoad()
+              return
+            }
+            if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+              recovered++
+              hls.recoverMediaError()
+              return
+            }
           }
-        }
-        // 用 nextLevel 而不是 currentLevel：currentLevel 会把 ABR 钉死在这一档，
-        // nextLevel 只影响下一片，网速跟不上时 ABR 还能自己降回来。
-        if (best > 0) hls.nextLevel = best
-      })
-
-      let recovered = 0
-      hls.on(Hls.Events.ERROR, (_event, data) => {
-        if (!data.fatal) return
-        // 直播流断线是常态，先自己救两次，救不回来才告诉用户
-        if (recovered < 2) {
-          if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-            recovered++
-            hls.startLoad()
-            return
-          }
-          if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
-            recovered++
-            hls.recoverMediaError()
-            return
-          }
-        }
-        art.notice.show = `播放出错：${data.details}`
-      })
-      art.on('destroy', () => hls.destroy())
-    } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
-      video.src = url
-    } else {
-      art.notice.show = '当前环境不支持 HLS 播放'
-    }
+          art.notice.show = `播放出错：${data.details}`
+        })
+      } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+        video.src = url
+      } else {
+        art.notice.show = '当前环境不支持 HLS 播放'
+      }
+    })()
   }
 }
 

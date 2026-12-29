@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: 安装前端依赖
+        working-directory: web
+        run: npm ci
+
+      # 包含 tsc --noEmit 与 vite build（会校验生产 CSP 是否成功收紧）
+      - name: 类型检查并构建前端
+        working-directory: web
+        run: npm run build
+
+      # 用 esbuild 打包 worker/src/index.ts 后直接调用其 fetch，不需要 wrangler / 外网
+      - name: 后端冒烟测试
+        run: node scripts/smoke.mjs

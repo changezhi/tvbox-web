@@ -41,7 +41,66 @@ function detectEncoding(bytes: Uint8Array, contentType: string, forced?: string)
   return meta ? meta.toLowerCase() : 'utf-8'
 }
 
+/**
+ * 内网 / 本机 / 云元数据地址判定。
+ * 后端是对公网开放的抓取代理，如果允许随意指定内网地址，就会被拿去做 SSRF 探测。
+ */
+export function isPrivateHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '')
+  if (!host) return true
+  if (
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal')
+  ) {
+    return true
+  }
+  if (host.includes(':')) {
+    // IPv6：回环 / 未指定 / 链路本地 fe80::/10 / 唯一本地 fc00::/7 / 组播 ff00::/8 / IPv4 映射地址
+    if (host === '::1' || host === '::') return true
+    if (/^fe[89ab]/.test(host) || /^f[cd]/.test(host) || /^ff/.test(host)) return true
+    if (host.startsWith('::ffff:')) return true
+    return false
+  }
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host)
+  if (!m) return false
+  const nums = m.slice(1).map(Number)
+  if (nums.some((n) => n > 255)) return true
+  const [a, b] = nums
+  return (
+    a === 0 ||
+    a === 10 ||
+    a === 127 ||
+    (a === 100 && b >= 64 && b <= 127) ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 192 && b === 0) ||
+    (a === 198 && (b === 18 || b === 19)) ||
+    a >= 224
+  )
+}
+
+/** 校验上游地址只允许公网 http(s)，不合法直接抛错 */
+export function assertFetchableUrl(url: string): URL {
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  } catch {
+    throw new Error('上游地址不合法')
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error('只支持 http(s) 地址')
+  }
+  if (isPrivateHost(parsed.hostname)) {
+    throw new Error('已拦截内网 / 本机地址')
+  }
+  return parsed
+}
+
 export async function request(url: string, options: RequestOptions = {}): Promise<RawResponse> {
+  assertFetchableUrl(url)
   const timeoutMs = (options.timeout ?? 20) * 1000
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)

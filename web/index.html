@@ -11,11 +11,17 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http: https:; media-src 'self' data: blob: http: https:; connect-src 'self' data: blob: http: https: ws: wss:; font-src 'self' data:;"
     />
-    <title>TVBox Desktop</title>
+    <meta name="description" content="TVBox 网页版：导入自己的订阅，聚合搜索、分类浏览、电视直播与播放" />
+    <meta name="theme-color" content="#2563eb" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="TVBox 网页版" />
+    <meta property="og:description" content="导入自己的订阅，聚合搜索、分类浏览、电视直播与播放" />
+    <title>TVBox 网页版</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="./icon-192.png" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <script src="./theme-init.js"></script>
     <script src="./asset-retry.js"></script>
-    <style>/* 隐藏首页底部「开发里程碑」区域 */ .section:has(.milestones){display:none!important}</style>
-    <style>/* 隐藏播放页的「AI 剧情总结」区块（网页版没有接 DeepSeek，留着点不动） */ .ai-block{display:none!important}</style>
   </head>
   <body>
     <div id="root"></div>

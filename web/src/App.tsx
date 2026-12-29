@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Component, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { ErrorInfo, ReactNode } from 'react'
 import { NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import { Sidebar } from '@/components/Sidebar'
 import { TopBar } from '@/components/TopBar'
@@ -48,33 +49,97 @@ function AppShell({ noSources }: { noSources: boolean }): JSX.Element {
       <div className="app-main">
         <TopBar />
         <main className="app-content" ref={contentRef}>
-          <Suspense
-            fallback={
-              <div className="page">
-                <div className="text-3 fs-13 hstack" style={{ gap: 8 }}>
-                  <span className="spin" />
-                  正在加载…
+          <RouteErrorBoundary>
+            <Suspense
+              fallback={
+                <div className="page">
+                  <div className="text-3 fs-13 hstack" style={{ gap: 8 }}>
+                    <span className="spin" />
+                    正在加载…
+                  </div>
                 </div>
-              </div>
-            }
-          >
-            <Routes>
-              <Route path="/" element={noSources ? <FirstRun /> : <Home />} />
-              <Route path="/search" element={<Search />} />
-              <Route path="/detail/:siteKey/:vodId" element={<Detail />} />
-              <Route path="/play/:siteKey/:vodId/:lineIndex/:epIndex" element={<Player />} />
-              <Route path="/live" element={<Live />} />
-              <Route path="/library" element={<Library />} />
-              <Route path="/sites" element={<Sites />} />
-              <Route path="/settings" element={<Settings />} />
-              <Route path="*" element={noSources ? <FirstRun /> : <Home />} />
-            </Routes>
-          </Suspense>
+              }
+            >
+              <Routes>
+                <Route path="/" element={noSources ? <FirstRun /> : <Home />} />
+                <Route path="/search" element={<Search />} />
+                <Route path="/detail/:siteKey/:vodId" element={<Detail />} />
+                <Route path="/play/:siteKey/:vodId/:lineIndex/:epIndex" element={<Player />} />
+                <Route path="/live" element={<Live />} />
+                <Route path="/library" element={<Library />} />
+                <Route path="/sites" element={<Sites />} />
+                <Route path="/settings" element={<Settings />} />
+                <Route path="*" element={noSources ? <FirstRun /> : <Home />} />
+              </Routes>
+            </Suspense>
+          </RouteErrorBoundary>
         </main>
       </div>
       <Toasts />
     </div>
   )
+}
+
+/** 懒加载分块失败的特征：发版后旧 chunk 文件名变了，或者网络断了 */
+function isChunkLoadError(error: Error): boolean {
+  const text = `${error?.name ?? ''} ${error?.message ?? ''}`
+  return /dynamically imported module|Importing a module script failed|error loading dynamically imported module|Loading chunk|Failed to fetch/i.test(
+    text
+  )
+}
+
+const CHUNK_RELOAD_KEY = 'tvboxweb.chunk-reload-at'
+
+/** 路由级错误边界：分块加载失败时自动刷新一次，其它渲染错误给出手动刷新入口 */
+class RouteErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+  state: { error: Error | null } = { error: null }
+
+  static getDerivedStateFromError(error: Error): { error: Error } {
+    return { error }
+  }
+
+  componentDidCatch(error: Error, _info: ErrorInfo): void {
+    if (!isChunkLoadError(error)) return
+    try {
+      const last = Number(sessionStorage.getItem(CHUNK_RELOAD_KEY) ?? 0)
+      // 30 秒内只自动刷新一次，避免新版本真的坏了时陷入刷新循环
+      if (Date.now() - last > 30_000) {
+        sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()))
+        location.reload()
+      }
+    } catch {
+      /* 隐私模式写不了 sessionStorage，退回手动刷新 */
+    }
+  }
+
+  render(): ReactNode {
+    const error = this.state.error
+    if (!error) return this.props.children
+    const chunkFailed = isChunkLoadError(error)
+    return (
+      <div className="page">
+        <div className="banner banner-danger">
+          {chunkFailed
+            ? '页面资源加载失败，可能站点刚刚发布新版本，请刷新页面重试。'
+            : `页面出错了：${error.message || '未知错误'}`}
+        </div>
+        <button
+          type="button"
+          className="btn btn-primary"
+          onClick={() => {
+            try {
+              sessionStorage.removeItem(CHUNK_RELOAD_KEY)
+            } catch {
+              /* ignore */
+            }
+            location.reload()
+          }}
+        >
+          刷新页面
+        </button>
+      </div>
+    )
+  }
 }
 
 /**

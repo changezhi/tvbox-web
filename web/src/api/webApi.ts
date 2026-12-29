@@ -132,7 +132,12 @@ function engineUrl(): string {
   return (stored || fromEnv || fromGlobal || '').replace(/\/+$/, '')
 }
 
-async function post<T>(path: string, body: unknown, timeoutMs = 60000): Promise<T> {
+async function post<T>(
+  path: string,
+  body: unknown,
+  timeoutMs = 60000,
+  signal?: AbortSignal
+): Promise<T> {
   const base = engineUrl()
   if (!base) {
     throw new Error(
@@ -140,7 +145,17 @@ async function post<T>(path: string, body: unknown, timeoutMs = 60000): Promise<
     )
   }
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    controller.abort()
+  }, timeoutMs)
+  // 调用方的取消信号（换关键词 / 切分类）要真正传到 fetch 上，否则旧请求还会跑完后端
+  const forwardAbort = (): void => controller.abort()
+  if (signal) {
+    if (signal.aborted) controller.abort()
+    else signal.addEventListener('abort', forwardAbort, { once: true })
+  }
   try {
     const res = await fetch(`${base}${path}`, {
       method: 'POST',
@@ -163,10 +178,14 @@ async function post<T>(path: string, body: unknown, timeoutMs = 60000): Promise<
     return data as T
   } catch (err) {
     const e = err as Error
-    if (e.name === 'AbortError') throw new Error(`后端请求超时（${Math.round(timeoutMs / 1000)}s）`)
+    if (e.name === 'AbortError') {
+      if (timedOut) throw new Error(`后端请求超时（${Math.round(timeoutMs / 1000)}s）`)
+      throw new Error('请求已取消')
+    }
     throw e
   } finally {
     clearTimeout(timer)
+    signal?.removeEventListener('abort', forwardAbort)
   }
 }
 
@@ -654,14 +673,24 @@ async function ensureCategories(force = false): Promise<CategoryBucket[]> {
 }
 
 /** 某站点在某个分类 id 上的一页 */
-async function fetchListPage(site: Site, typeId: string, page: number): Promise<Vod[]> {
-  const data = await post<{ list: Vod[] }>('/api/list', {
-    site,
-    typeId: typeId || undefined,
-    page,
-    limit: 30,
-    ctx: engineContext()
-  })
+async function fetchListPage(
+  site: Site,
+  typeId: string,
+  page: number,
+  signal?: AbortSignal
+): Promise<Vod[]> {
+  const data = await post<{ list: Vod[] }>(
+    '/api/list',
+    {
+      site,
+      typeId: typeId || undefined,
+      page,
+      limit: 30,
+      ctx: engineContext()
+    },
+    60000,
+    signal
+  )
   return (Array.isArray(data?.list) ? data.list : []).map((v) => ({
     ...v,
     siteKey: site.key,
@@ -873,7 +902,7 @@ const api: DesktopApi = {
               wd: keyword,
               limit,
               ctx
-            })
+            }, 60000, controller.signal)
           } catch (err) {
             result = {
               siteKey: site.key,
@@ -964,7 +993,7 @@ const api: DesktopApi = {
             const site = findSite(siteKey)
             const ids = g.ids.length ? g.ids : ['']
             const pages = await Promise.all(
-              ids.map((id) => limited(() => fetchListPage(site, id, page)))
+              ids.map((id) => limited(() => fetchListPage(site, id, page, options?.signal)))
             )
             const list: Vod[] = []
             const seen = new Set<string>()

@@ -21,6 +21,72 @@ const CORS: Record<string, string> = {
   'Access-Control-Max-Age': '86400'
 }
 
+/**
+ * 浏览器来源白名单：这个后端是公开的抓取代理，不能谁都能在网页里直接调用。
+ * 允许 GitHub Pages、本地开发（localhost / 127.0.0.1）以及本地 file:// 打开（Origin: null）。
+ */
+const ALLOWED_ORIGIN =
+  /^(null|https?:\/\/([a-z0-9-]+\.)*github\.io(:\d+)?|https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/i
+
+/** 分类树和一页列表都是公共只读数据，重复请求很多，边缘缓存 5 分钟 */
+const CACHEABLE_PATHS = new Set(['/api/class/tree', '/api/list'])
+const EDGE_TTL_SECONDS = 300
+
+function hashKey(text: string): string {
+  let hash = 2166136261
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i)
+    hash = Math.imul(hash, 16777619)
+  }
+  return (hash >>> 0).toString(36)
+}
+
+/**
+ * 用 Workers Cache API 做短 TTL 边缘缓存：同一个站点分类 / 同一页列表不再每次回源。
+ * Netlify Functions 等没有 caches.default 的运行时自动退化为直连。
+ */
+async function withEdgeCache(
+  path: string,
+  body: unknown,
+  run: () => Promise<Response>
+): Promise<Response> {
+  const cache = typeof caches !== 'undefined' ? caches.default : undefined
+  if (!cache) return run()
+  const key = new Request(
+    `https://tvbox-edge-cache.invalid${path}?v=${hashKey(JSON.stringify(body))}`,
+    { method: 'GET' }
+  )
+  try {
+    const hit = await cache.match(key)
+    if (hit) return hit
+  } catch {
+    /* 缓存不可用时直接回源 */
+  }
+  const res = await run()
+  if (res.status !== 200) return res
+  const text = await res.text()
+  const headers = { 'Content-Type': 'application/json; charset=utf-8', ...CORS }
+  let ok = false
+  try {
+    ok = (JSON.parse(text) as { ok?: boolean }).ok === true
+  } catch {
+    /* 非 JSON 不缓存 */
+  }
+  if (!ok) return new Response(text, { status: res.status, headers })
+  try {
+    await cache.put(
+      key,
+      new Response(text, {
+        status: 200,
+        headers: { ...headers, 'Cache-Control': `public, max-age=${EDGE_TTL_SECONDS}` }
+      })
+    )
+  } catch {
+    /* 存不进去不影响本次返回 */
+  }
+  return new Response(text, { status: 200, headers })
+}
+
 interface Payload {
   site?: Site
   ctx?: EngineContext
@@ -44,6 +110,12 @@ const DEFAULT_CTX: EngineContext = { timeout: 20 }
 
 export default {
   async fetch(request: Request): Promise<Response> {
+    // 浏览器跨站调用直接拒绝；没有 Origin 的非浏览器请求（脚本 / 冒烟测试）照常放行
+    const origin = request.headers.get('Origin')
+    if (origin && !ALLOWED_ORIGIN.test(origin)) {
+      return json({ ok: false, error: '请求来源不在允许列表内' }, 403)
+    }
+
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: CORS })
     }
@@ -85,8 +157,9 @@ export default {
 
     const ctx: EngineContext = { ...DEFAULT_CTX, ...(body.ctx ?? {}) }
 
-    try {
-      switch (path) {
+    const run = async (): Promise<Response> => {
+      try {
+        switch (path) {
         /**
          * 代取订阅配置。订阅地址同样没有 CORS 头，而且经常是放在别人的域名上，
          * 所以只能由后端拉取后把 JSON 回给前端。
@@ -179,8 +252,14 @@ export default {
         default:
           return json({ ok: false, error: '未知接口' }, 404)
       }
-    } catch (err) {
-      return json({ ok: false, error: (err as Error).message || '服务端处理失败' }, 502)
+      } catch (err) {
+        return json({ ok: false, error: (err as Error).message || '服务端处理失败' }, 502)
+      }
     }
+
+    if (CACHEABLE_PATHS.has(path) && body.site) {
+      return withEdgeCache(path, body, run)
+    }
+    return run()
   }
 }

@@ -8,7 +8,42 @@ function detectEncoding(bytes, contentType, forced) {
   const meta = /<meta[^>]+charset=["']?([\w-]+)/i.exec(head)?.[1] ?? /<\?xml[^>]+encoding=["']([\w-]+)["']/i.exec(head)?.[1];
   return meta ? meta.toLowerCase() : "utf-8";
 }
+function isPrivateHost(hostname) {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  if (!host) return true;
+  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) {
+    return true;
+  }
+  if (host.includes(":")) {
+    if (host === "::1" || host === "::") return true;
+    if (/^fe[89ab]/.test(host) || /^f[cd]/.test(host) || /^ff/.test(host)) return true;
+    if (host.startsWith("::ffff:")) return true;
+    return false;
+  }
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  if (!m) return false;
+  const nums = m.slice(1).map(Number);
+  if (nums.some((n) => n > 255)) return true;
+  const [a, b] = nums;
+  return a === 0 || a === 10 || a === 127 || a === 100 && b >= 64 && b <= 127 || a === 169 && b === 254 || a === 172 && b >= 16 && b <= 31 || a === 192 && b === 168 || a === 192 && b === 0 || a === 198 && (b === 18 || b === 19) || a >= 224;
+}
+function assertFetchableUrl(url) {
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new Error("\u4E0A\u6E38\u5730\u5740\u4E0D\u5408\u6CD5");
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error("\u53EA\u652F\u6301 http(s) \u5730\u5740");
+  }
+  if (isPrivateHost(parsed.hostname)) {
+    throw new Error("\u5DF2\u62E6\u622A\u5185\u7F51 / \u672C\u673A\u5730\u5740");
+  }
+  return parsed;
+}
 async function request(url, options = {}) {
+  assertFetchableUrl(url);
   const timeoutMs = (options.timeout ?? 20) * 1e3;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -352,6 +387,51 @@ var CORS = {
   "Access-Control-Allow-Headers": "Content-Type",
   "Access-Control-Max-Age": "86400"
 };
+var ALLOWED_ORIGIN = /^(null|https?:\/\/([a-z0-9-]+\.)*github\.io(:\d+)?|https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/i;
+var CACHEABLE_PATHS = /* @__PURE__ */ new Set(["/api/class/tree", "/api/list"]);
+var EDGE_TTL_SECONDS = 300;
+function hashKey(text) {
+  let hash = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(36);
+}
+async function withEdgeCache(path, body, run) {
+  const cache = typeof caches !== "undefined" ? caches.default : void 0;
+  if (!cache) return run();
+  const key = new Request(
+    `https://tvbox-edge-cache.invalid${path}?v=${hashKey(JSON.stringify(body))}`,
+    { method: "GET" }
+  );
+  try {
+    const hit = await cache.match(key);
+    if (hit) return hit;
+  } catch {
+  }
+  const res = await run();
+  if (res.status !== 200) return res;
+  const text = await res.text();
+  const headers = { "Content-Type": "application/json; charset=utf-8", ...CORS };
+  let ok = false;
+  try {
+    ok = JSON.parse(text).ok === true;
+  } catch {
+  }
+  if (!ok) return new Response(text, { status: res.status, headers });
+  try {
+    await cache.put(
+      key,
+      new Response(text, {
+        status: 200,
+        headers: { ...headers, "Cache-Control": `public, max-age=${EDGE_TTL_SECONDS}` }
+      })
+    );
+  } catch {
+  }
+  return new Response(text, { status: 200, headers });
+}
 var json = (data, status = 200) => new Response(JSON.stringify(data), {
   status,
   headers: { "Content-Type": "application/json; charset=utf-8", ...CORS }
@@ -359,6 +439,10 @@ var json = (data, status = 200) => new Response(JSON.stringify(data), {
 var DEFAULT_CTX = { timeout: 20 };
 var src_default = {
   async fetch(request2) {
+    const origin = request2.headers.get("Origin");
+    if (origin && !ALLOWED_ORIGIN.test(origin)) {
+      return json({ ok: false, error: "\u8BF7\u6C42\u6765\u6E90\u4E0D\u5728\u5141\u8BB8\u5217\u8868\u5185" }, 403);
+    }
     if (request2.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: CORS });
     }
@@ -394,93 +478,99 @@ var src_default = {
       return json({ ok: false, error: "\u8BF7\u6C42\u4F53\u4E0D\u662F\u5408\u6CD5 JSON" }, 400);
     }
     const ctx = { ...DEFAULT_CTX, ...body.ctx ?? {} };
-    try {
-      switch (path) {
-        /**
-         * 代取订阅配置。订阅地址同样没有 CORS 头，而且经常是放在别人的域名上，
-         * 所以只能由后端拉取后把 JSON 回给前端。
-         */
-        case "/api/config/fetch": {
-          if (!body.url || !/^https?:/i.test(body.url)) {
-            return json({ ok: false, error: "\u9700\u8981\u4E00\u4E2A http(s) \u8BA2\u9605\u5730\u5740" }, 400);
+    const run = async () => {
+      try {
+        switch (path) {
+          /**
+           * 代取订阅配置。订阅地址同样没有 CORS 头，而且经常是放在别人的域名上，
+           * 所以只能由后端拉取后把 JSON 回给前端。
+           */
+          case "/api/config/fetch": {
+            if (!body.url || !/^https?:/i.test(body.url)) {
+              return json({ ok: false, error: "\u9700\u8981\u4E00\u4E2A http(s) \u8BA2\u9605\u5730\u5740" }, 400);
+            }
+            const text = await fetchText(body.url, { timeout: ctx.timeout });
+            const parsed = parseLooseJson(text);
+            return json({ ok: true, config: parsed });
           }
-          const text = await fetchText(body.url, { timeout: ctx.timeout });
-          const parsed = parseLooseJson(text);
-          return json({ ok: true, config: parsed });
-        }
-        case "/api/search/site": {
-          if (!body.site) return json({ ok: false, error: "\u7F3A\u5C11\u7AD9\u70B9\u5B9A\u4E49" }, 400);
-          if (!body.wd) return json({ ok: false, error: "\u7F3A\u5C11\u641C\u7D22\u5173\u952E\u8BCD" }, 400);
-          const result = await searchSite(ctx, body.site, body.wd, body.limit ?? 30);
-          return json(result);
-        }
-        case "/api/detail": {
-          if (!body.site || !body.vodId) {
-            return json({ ok: false, error: "\u7F3A\u5C11\u7AD9\u70B9\u5B9A\u4E49\u6216\u5F71\u7247 id" }, 400);
+          case "/api/search/site": {
+            if (!body.site) return json({ ok: false, error: "\u7F3A\u5C11\u7AD9\u70B9\u5B9A\u4E49" }, 400);
+            if (!body.wd) return json({ ok: false, error: "\u7F3A\u5C11\u641C\u7D22\u5173\u952E\u8BCD" }, 400);
+            const result = await searchSite(ctx, body.site, body.wd, body.limit ?? 30);
+            return json(result);
           }
-          const detail = await getDetail(ctx, body.site, String(body.vodId));
-          return json(detail);
+          case "/api/detail": {
+            if (!body.site || !body.vodId) {
+              return json({ ok: false, error: "\u7F3A\u5C11\u7AD9\u70B9\u5B9A\u4E49\u6216\u5F71\u7247 id" }, 400);
+            }
+            const detail = await getDetail(ctx, body.site, String(body.vodId));
+            return json(detail);
+          }
+          case "/api/site/test": {
+            if (!body.site) return json({ ok: false, error: "\u7F3A\u5C11\u7AD9\u70B9\u5B9A\u4E49" }, 400);
+            return json(await testSite(ctx, body.site));
+          }
+          case "/api/latest": {
+            if (!body.site) return json({ ok: false, error: "\u7F3A\u5C11\u7AD9\u70B9\u5B9A\u4E49" }, 400);
+            const list = await listOf(ctx, body.site, void 0, 1, body.limit ?? 20);
+            return json({ ok: true, list });
+          }
+          /**
+           * 一页列表（首页内容位用）。带 typeId 就是「分类推荐」，不带就是「最近更新」。
+           * 分类浏览的翻页以后也走这里。
+           */
+          case "/api/list": {
+            if (!body.site) return json({ ok: false, error: "\u7F3A\u5C11\u7AD9\u70B9\u5B9A\u4E49" }, 400);
+            const list = await listOf(
+              ctx,
+              body.site,
+              body.typeId ?? void 0,
+              Number(body.page ?? 1) || 1,
+              body.limit ?? 20
+            );
+            return json({ ok: true, list });
+          }
+          case "/api/class/tree": {
+            if (!body.site) return json({ ok: false, error: "\u7F3A\u5C11\u7AD9\u70B9\u5B9A\u4E49" }, 400);
+            const list = await classTreeOf(ctx, body.site);
+            return json({ ok: true, list });
+          }
+          /**
+           * 首页内容位批量取数：一次请求拿回多行。
+           *
+           * 为什么要批：首页原本一行发一个请求，五行就是五次跨洋往返，
+           * 首屏要等两三轮 RTT 才填满。合并成一次之后，服务端内部并行拉取，
+           * 前端只付一次网络往返。单行失败不影响其它行（每行独立 try/catch）。
+           */
+          case "/api/home": {
+            const rows = body.rows ?? [];
+            if (!rows.length) return json({ ok: false, error: "\u7F3A\u5C11\u8981\u6293\u53D6\u7684\u884C" }, 400);
+            const limit = body.limit ?? 20;
+            const results = await Promise.all(
+              rows.map(async (row) => {
+                const key = row.key ?? `${row.site?.key ?? "?"}::${row.typeId ?? "latest"}`;
+                if (!row.site) return { key, ok: false, error: "\u7F3A\u5C11\u7AD9\u70B9\u5B9A\u4E49" };
+                try {
+                  const list = await listOf(ctx, row.site, row.typeId, 1, limit);
+                  return { key, ok: true, list };
+                } catch (err) {
+                  return { key, ok: false, error: err.message || "\u6293\u53D6\u5931\u8D25" };
+                }
+              })
+            );
+            return json({ ok: true, rows: results });
+          }
+          default:
+            return json({ ok: false, error: "\u672A\u77E5\u63A5\u53E3" }, 404);
         }
-        case "/api/site/test": {
-          if (!body.site) return json({ ok: false, error: "\u7F3A\u5C11\u7AD9\u70B9\u5B9A\u4E49" }, 400);
-          return json(await testSite(ctx, body.site));
-        }
-        case "/api/latest": {
-          if (!body.site) return json({ ok: false, error: "\u7F3A\u5C11\u7AD9\u70B9\u5B9A\u4E49" }, 400);
-          const list = await listOf(ctx, body.site, void 0, 1, body.limit ?? 20);
-          return json({ ok: true, list });
-        }
-        /**
-         * 一页列表（首页内容位用）。带 typeId 就是「分类推荐」，不带就是「最近更新」。
-         * 分类浏览的翻页以后也走这里。
-         */
-        case "/api/list": {
-          if (!body.site) return json({ ok: false, error: "\u7F3A\u5C11\u7AD9\u70B9\u5B9A\u4E49" }, 400);
-          const list = await listOf(
-            ctx,
-            body.site,
-            body.typeId ?? void 0,
-            Number(body.page ?? 1) || 1,
-            body.limit ?? 20
-          );
-          return json({ ok: true, list });
-        }
-        case "/api/class/tree": {
-          if (!body.site) return json({ ok: false, error: "\u7F3A\u5C11\u7AD9\u70B9\u5B9A\u4E49" }, 400);
-          const list = await classTreeOf(ctx, body.site);
-          return json({ ok: true, list });
-        }
-        /**
-         * 首页内容位批量取数：一次请求拿回多行。
-         *
-         * 为什么要批：首页原本一行发一个请求，五行就是五次跨洋往返，
-         * 首屏要等两三轮 RTT 才填满。合并成一次之后，服务端内部并行拉取，
-         * 前端只付一次网络往返。单行失败不影响其它行（每行独立 try/catch）。
-         */
-        case "/api/home": {
-          const rows = body.rows ?? [];
-          if (!rows.length) return json({ ok: false, error: "\u7F3A\u5C11\u8981\u6293\u53D6\u7684\u884C" }, 400);
-          const limit = body.limit ?? 20;
-          const results = await Promise.all(
-            rows.map(async (row) => {
-              const key = row.key ?? `${row.site?.key ?? "?"}::${row.typeId ?? "latest"}`;
-              if (!row.site) return { key, ok: false, error: "\u7F3A\u5C11\u7AD9\u70B9\u5B9A\u4E49" };
-              try {
-                const list = await listOf(ctx, row.site, row.typeId, 1, limit);
-                return { key, ok: true, list };
-              } catch (err) {
-                return { key, ok: false, error: err.message || "\u6293\u53D6\u5931\u8D25" };
-              }
-            })
-          );
-          return json({ ok: true, rows: results });
-        }
-        default:
-          return json({ ok: false, error: "\u672A\u77E5\u63A5\u53E3" }, 404);
+      } catch (err) {
+        return json({ ok: false, error: err.message || "\u670D\u52A1\u7AEF\u5904\u7406\u5931\u8D25" }, 502);
       }
-    } catch (err) {
-      return json({ ok: false, error: err.message || "\u670D\u52A1\u7AEF\u5904\u7406\u5931\u8D25" }, 502);
+    };
+    if (CACHEABLE_PATHS.has(path) && body.site) {
+      return withEdgeCache(path, body, run);
     }
+    return run();
   }
 };
 

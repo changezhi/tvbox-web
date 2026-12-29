@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 interface PosterProps {
   src?: string
@@ -11,18 +11,36 @@ interface PosterProps {
  * 否则海报墙会出现一片破图。
  */
 export function Poster({ src, name, className = '' }: PosterProps): JSX.Element {
-  const [failed, setFailed] = useState(false)
+  const [step, setStep] = useState(0)
 
   useEffect(() => {
-    setFailed(false)
+    setStep(0)
   }, [src])
 
-  const usable = Boolean(src) && !failed
+  // https 页面下 http 图会被浏览器拦掉：先试一次 https 版本，不行再退回原地址 / 首字兜底
+  const candidates = useMemo(() => {
+    const raw = (src ?? '').trim()
+    if (!raw) return []
+    if (location.protocol === 'https:' && /^http:\/\//i.test(raw)) {
+      return [raw.replace(/^http:/i, 'https:'), raw]
+    }
+    return [raw]
+  }, [src])
+
+  const current = candidates[step]
 
   return (
     <div className={`poster ${className}`}>
-      {usable ? (
-        <img src={src} alt="" loading="lazy" draggable={false} onError={() => setFailed(true)} />
+      {current ? (
+        <img
+          key={current}
+          src={current}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          draggable={false}
+          onError={() => setStep((s) => s + 1)}
+        />
       ) : (
         <span className="poster-fallback">{(name || '?').trim().slice(0, 1)}</span>
       )}

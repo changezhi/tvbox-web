@@ -25,7 +25,15 @@ const strictCsp = () => ({
   name: 'strict-csp',
   apply: 'build' as const,
   transformIndexHtml(html: string): string {
-    return html.replace("script-src 'self' 'unsafe-inline' 'unsafe-eval'", "script-src 'self'")
+    const out = html.replace("script-src 'self' 'unsafe-inline' 'unsafe-eval'", "script-src 'self'")
+    // 替换是靠字符串匹配的，源文件那行一旦改过就会静默失效，这里直接拦住
+    const directive = /script-src[^;"]*/.exec(out)?.[0] ?? ''
+    if (!/script-src 'self'/.test(directive) || /unsafe-inline|unsafe-eval/.test(directive)) {
+      throw new Error(
+        `生产 CSP 收紧失败：script-src 为「${directive}」，请检查 web/index.html 里的 CSP 配置`
+      )
+    }
+    return out
   }
 })
 
@@ -49,7 +57,10 @@ export default defineConfig(({ mode }) => ({
         manualChunks(id) {
           if (!id.includes('node_modules')) return
           const normalized = id.replace(/\\/g, '/')
-          if (normalized.includes('/artplayer/') || normalized.includes('/hls.js/')) return 'player-libs'
+          // hls.js 不放进任何共享块：它在 playM3u8 里按需动态 import，
+          // 这里返回 undefined 让 Rollup 单独切出异步 chunk，只有播 m3u8 时才下载
+          if (normalized.includes('/hls.js/')) return undefined
+          if (normalized.includes('/artplayer/')) return 'player-libs'
           return 'vendor'
         }
       }
