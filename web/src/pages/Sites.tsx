@@ -76,8 +76,21 @@ export function Sites(): JSX.Element {
     if (!result.ok) notify(`${site.name}：${result.message}`, 'warn')
   }
 
+  function noTestReason(): string {
+    const unsupported = filtered.filter((s) => s.enabled && s.unsupported).length
+    const disabled = filtered.filter((s) => !s.enabled && !s.unsupported).length
+    const parts: string[] = []
+    if (unsupported) parts.push(`${unsupported} 个站点不支持网页版`)
+    if (disabled) parts.push(`${disabled} 个站点已禁用`)
+    return parts.length ? `没有可测试的站点：${parts.join('，')}` : '当前列表没有可测试的站点'
+  }
+
   async function testAllVisible(): Promise<void> {
     const targets = filtered.filter((s) => !s.unsupported && s.enabled)
+    if (!targets.length) {
+      notify(noTestReason(), 'warn')
+      return
+    }
     for (const site of targets) await test(site)
     notify(`已测试 ${targets.length} 个站点`, 'success')
   }
@@ -85,7 +98,7 @@ export function Sites(): JSX.Element {
   async function disableInvalid(): Promise<void> {
     const targets = filtered.filter((s) => !s.unsupported && s.enabled)
     if (!targets.length) {
-      notify('当前列表没有已启用的站点', 'warn')
+      notify(noTestReason(), 'warn')
       return
     }
     setDisablingInvalid(true)
@@ -112,6 +125,8 @@ export function Sites(): JSX.Element {
   }
 
   const enabledKeys = filtered.filter((s) => s.enabled).map((s) => s.key)
+  const enabledCount = sites.filter((s) => s.enabled).length
+  const usableCount = sites.filter((s) => s.enabled && !s.unsupported).length
 
   if (!sites.length) {
     return (
@@ -137,7 +152,7 @@ export function Sites(): JSX.Element {
         <div>
           <div className="page-title">影视源</div>
           <div className="page-sub">
-            共 {sites.length} 个站点 · 启用 {sites.filter((s) => s.enabled).length} 个 ·
+            共 {sites.length} 个站点 · 启用 {enabledCount} 个（可用 {usableCount} 个）·
             当前列表 {filtered.length} 个
           </div>
         </div>
@@ -171,6 +186,13 @@ export function Sites(): JSX.Element {
           </button>
         </div>
       </div>
+
+      {enabledCount > 0 && usableCount === 0 ? (
+        <div className="banner banner-warn">
+          当前启用的站点都不支持网页版测试：网页规则站需要 HTML 解析，Spider 站需要 jar/dex，网页版只支持 http/https
+          的苹果CMS 采集接口。请到「设置」导入苹果CMS 订阅。
+        </div>
+      ) : null}
 
       <div className="filter-bar">
         <div className="search-box" style={{ width: 260 }}>
