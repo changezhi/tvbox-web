@@ -71,4 +71,7 @@ if (engine) {
   }
 }
 
+// 额外产物：把 tvbox.org 官方配置转成网页版能吃的形式（拉不到就跳过，不影响构建）
+await import('./build-official-config.mjs')
+
 console.log(`产物已同步到 docs/（${readdirSync(docs).join(', ')}）`)
