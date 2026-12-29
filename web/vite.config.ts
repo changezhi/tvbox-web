@@ -16,6 +16,19 @@ import { fileURLToPath } from 'node:url'
  */
 const here = fileURLToPath(new URL('.', import.meta.url))
 
+/**
+ * 生产构建把 CSP 的 script-src 收紧到 `'self'`：入口页已没有内联脚本
+ * （主题初始化与资源重试都在 public/ 下的独立文件里）。开发模式保留
+ * unsafe-inline，否则 Vite 注入的 HMR 预置脚本会被拦掉。
+ */
+const strictCsp = () => ({
+  name: 'strict-csp',
+  apply: 'build' as const,
+  transformIndexHtml(html: string): string {
+    return html.replace("script-src 'self' 'unsafe-inline' 'unsafe-eval'", "script-src 'self'")
+  }
+})
+
 export default defineConfig(({ mode }) => ({
   base: './',
   root: here,
@@ -25,12 +38,22 @@ export default defineConfig(({ mode }) => ({
       '@shared': resolve(here, '../shared')
     }
   },
-  plugins: [react()],
+  plugins: [react(), strictCsp()],
   build: {
     outDir: resolve(here, 'dist'),
     emptyOutDir: true,
     sourcemap: mode !== 'production',
-    chunkSizeWarningLimit: 1200
+    chunkSizeWarningLimit: 1200,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return
+          const normalized = id.replace(/\\/g, '/')
+          if (normalized.includes('/artplayer/') || normalized.includes('/hls.js/')) return 'player-libs'
+          return 'vendor'
+        }
+      }
+    }
   },
   server: {
     port: 5173,

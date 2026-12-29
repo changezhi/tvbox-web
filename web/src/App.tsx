@@ -1,19 +1,21 @@
-import { useEffect, useState } from 'react'
-import { NavLink, Route, Routes } from 'react-router-dom'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import { Sidebar } from '@/components/Sidebar'
 import { TopBar } from '@/components/TopBar'
 import { Toasts } from '@/components/Toasts'
 import { Icon } from '@/components/icons'
 import { useApp } from '@/store/useApp'
-import { Home } from '@/pages/Home'
-import { Search } from '@/pages/Search'
-import { Detail } from '@/pages/Detail'
-import { Player } from '@/pages/Player'
-import { Live } from '@/pages/Live'
-import { Library } from '@/pages/Library'
-import { Sites } from '@/pages/Sites'
-import { Settings } from '@/pages/Settings'
 import '@/styles/pages.css'
+
+// 路由全部按需加载：打开首页时不再把播放器（artplayer / hls.js）、直播、设置一起下载
+const Home = lazy(() => import('@/pages/Home').then((m) => ({ default: m.Home })))
+const Search = lazy(() => import('@/pages/Search').then((m) => ({ default: m.Search })))
+const Detail = lazy(() => import('@/pages/Detail').then((m) => ({ default: m.Detail })))
+const Player = lazy(() => import('@/pages/Player').then((m) => ({ default: m.Player })))
+const Live = lazy(() => import('@/pages/Live').then((m) => ({ default: m.Live })))
+const Library = lazy(() => import('@/pages/Library').then((m) => ({ default: m.Library })))
+const Sites = lazy(() => import('@/pages/Sites').then((m) => ({ default: m.Sites })))
+const Settings = lazy(() => import('@/pages/Settings').then((m) => ({ default: m.Settings })))
 
 export default function App(): JSX.Element {
   const ready = useApp((s) => s.ready)
@@ -33,30 +35,87 @@ export default function App(): JSX.Element {
     )
   }
 
-  const noSources = sources.length === 0
+  return <AppShell noSources={sources.length === 0} />
+}
+
+function AppShell({ noSources }: { noSources: boolean }): JSX.Element {
+  const contentRef = useRef<HTMLElement>(null)
+  useScrollRestore(contentRef)
 
   return (
     <div className="app-shell">
       <Sidebar />
       <div className="app-main">
         <TopBar />
-        <main className="app-content">
-          <Routes>
-            <Route path="/" element={noSources ? <FirstRun /> : <Home />} />
-            <Route path="/search" element={<Search />} />
-            <Route path="/detail/:siteKey/:vodId" element={<Detail />} />
-            <Route path="/play/:siteKey/:vodId/:lineIndex/:epIndex" element={<Player />} />
-            <Route path="/live" element={<Live />} />
-            <Route path="/library" element={<Library />} />
-            <Route path="/sites" element={<Sites />} />
-            <Route path="/settings" element={<Settings />} />
-            <Route path="*" element={noSources ? <FirstRun /> : <Home />} />
-          </Routes>
+        <main className="app-content" ref={contentRef}>
+          <Suspense
+            fallback={
+              <div className="page">
+                <div className="text-3 fs-13 hstack" style={{ gap: 8 }}>
+                  <span className="spin" />
+                  正在加载…
+                </div>
+              </div>
+            }
+          >
+            <Routes>
+              <Route path="/" element={noSources ? <FirstRun /> : <Home />} />
+              <Route path="/search" element={<Search />} />
+              <Route path="/detail/:siteKey/:vodId" element={<Detail />} />
+              <Route path="/play/:siteKey/:vodId/:lineIndex/:epIndex" element={<Player />} />
+              <Route path="/live" element={<Live />} />
+              <Route path="/library" element={<Library />} />
+              <Route path="/sites" element={<Sites />} />
+              <Route path="/settings" element={<Settings />} />
+              <Route path="*" element={noSources ? <FirstRun /> : <Home />} />
+            </Routes>
+          </Suspense>
         </main>
       </div>
       <Toasts />
     </div>
   )
+}
+
+/**
+ * 滚动位置恢复：单页应用点进详情/播放页再返回时，按路由还原列表页（首页 /
+ * 分类浏览 / 搜索 / 收藏）之前的滚动位置。位置只存在内存里，刷新页面后回到顶部。
+ */
+function useScrollRestore(ref: React.RefObject<HTMLElement | null>): void {
+  const location = useLocation()
+  const key = `${location.pathname}${location.search}`
+  const positions = useRef(new Map<string, number>())
+  const activeKey = useRef(key)
+
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const save = (): void => {
+      positions.current.set(activeKey.current, el.scrollTop)
+    }
+    el.addEventListener('scroll', save, { passive: true })
+    return () => el.removeEventListener('scroll', save)
+  }, [ref])
+
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    activeKey.current = key
+    const saved = positions.current.get(key)
+    if (saved == null) {
+      el.scrollTop = 0
+      return
+    }
+    const apply = (): void => {
+      el.scrollTop = Math.min(saved, el.scrollHeight)
+    }
+    const raf = requestAnimationFrame(apply)
+    const timer = window.setTimeout(apply, 150)
+    return () => {
+      cancelAnimationFrame(raf)
+      window.clearTimeout(timer)
+    }
+  }, [key, ref])
 }
 
 /** 首次启动：还没有任何配置源。站点不内置任何影视源，这里只提供「导入自己的订阅」入口 */

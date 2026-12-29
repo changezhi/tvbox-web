@@ -9,7 +9,7 @@
  * Pages 一 push 就重新发布，少一层依赖。想改回 Actions 版见 README。
  */
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -44,5 +44,12 @@ function copyDir(from, to) {
   }
 }
 copyDir(dist, docs)
+
+// 上线守卫：入口页不能再引用任何运行时补丁脚本，否则说明源码又漂移了
+const html = readFileSync(join(docs, 'index.html'), 'utf8')
+const stalePatch = /(?:category-patch|live-patch|category-order|category-default|category-meta-hide|hide-live-tab|scroll-restore)\.js/.exec(html)
+if (stalePatch) {
+  throw new Error(`docs/index.html 仍引用了运行时补丁 ${stalePatch[0]}，请把补丁逻辑迁回源码后再发布`)
+}
 
 console.log(`产物已同步到 docs/（${readdirSync(docs).join(', ')}）`)

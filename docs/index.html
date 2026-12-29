@@ -9,59 +9,18 @@
     -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http: https:; media-src 'self' data: blob: http: https:; connect-src 'self' data: blob: http: https: ws: wss:; font-src 'self' data:;"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http: https:; media-src 'self' data: blob: http: https:; connect-src 'self' data: blob: http: https: ws: wss:; font-src 'self' data:;"
     />
     <title>TVBox Desktop</title>
-    <script>
-      /* 首屏渲染前先按已保存的设置定主题，避免深色模式闪白 */
-      ;(function () {
-        try {
-          var s = JSON.parse(localStorage.getItem('tvboxweb.settings') || '{}')
-          var mode = s.theme || 'system'
-          var dark =
-            mode === 'dark' ||
-            (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
-          document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-        } catch (e) {
-          document.documentElement.dataset.theme = 'light'
-        }
-      })()
-    </script>
+    <script src="./theme-init.js"></script>
+    <script src="./asset-retry.js"></script>
     <style>/* 隐藏首页底部「开发里程碑」区域 */ .section:has(.milestones){display:none!important}</style>
     <style>/* 隐藏播放页的「AI 剧情总结」区块（网页版没有接 DeepSeek，留着点不动） */ .ai-block{display:none!important}</style>
-    <style>/* 分类浏览大类卡片始终排成一行（窄窗口断点下原本 3 列会折到第二行） */ .cat-grid{display:flex!important;flex-wrap:nowrap!important}.cat-grid>.cat-card{flex:1 1 0!important;min-width:0!important}</style>
-    <script type="module" crossorigin src="./assets/index-DgM5n9mV.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-DubSqr9V.css">
+    <script type="module" crossorigin src="./assets/index-eVha6vJO.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/vendor-TSma_d3h.js">
+    <link rel="stylesheet" crossorigin href="./assets/index-DD9JpMgQ.css">
   </head>
   <body>
-    <div id="root"></div>
-    <script>
-      /* 兜底：不支持 :has() 的浏览器直接把「开发里程碑」所在的 section 摘掉 */
-      (function () {
-        function hide() {
-          var list = document.querySelectorAll('.milestones')
-          for (var i = 0; i < list.length; i++) {
-            var box = list[i].closest('.section')
-            if (box) box.style.display = 'none'
-          }
-        }
-        hide()
-        new MutationObserver(hide).observe(document.body, { childList: true, subtree: true })
-      })()
-    </script>
-    <!-- 分类浏览补丁：把打包产物里「首版暂未开放」的占位换成真实现 -->
-    <script defer src="./assets/category-patch.js"></script>
-    <!-- 子分类标签排序调整 -->
-    <script defer src="./assets/category-order.js"></script>
-    <!-- 分类浏览默认选中「全部」 -->
-    <script defer src="./assets/category-default.js"></script>
-    <!-- 电视直播补丁：拉直播源文本、解析分组与频道，并做线路体检 -->
-    <script defer src="./assets/live-patch.js"></script>
-    <!-- 滚动位置恢复：返回列表页时还原之前的滚动位置 -->
-    <script defer src="./assets/scroll-restore.js"></script>
-    <!-- 隐藏分类卡片小字与子分类计数（运行时补丁，待完整 bundle 上线后摘除） -->
-    <script defer src="./assets/category-meta-hide.js"></script>
-    <!-- 隐藏导航里的「电视直播」入口（运行时补丁） -->
-    <script defer src="./assets/hide-live-tab.js"></script>
+    <div id="root"></div>
   </body>
 </html>

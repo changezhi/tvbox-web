@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { EmptyState } from '@/components/EmptyState'
 import { VodCard } from '@/components/VodCard'
@@ -61,6 +61,30 @@ export function Search(): JSX.Element {
     clearSearch()
     setSiteFilter(null)
   }, [wdParam, clearSearch])
+
+  const pickBucket = useCallback(
+    (name: string) => {
+      // 「全部」要把每个子分类都查一遍（电影就有 8 个），慢得多。
+      // 所以点到多子分类的大类时先默认落在第一个子分类上，想全看再点「全部」。
+      const bucket = categories.find((c) => c.name === name)
+      void browseCategory(name, bucket && bucket.subs.length > 1 ? bucket.subs[0].name : '')
+    },
+    [categories, browseCategory]
+  )
+
+  // 进分类目录时默认选中第一个大类（落到它的第一个子分类），不用用户再点一下。
+  // 只自动选一次：用户点「清空结果」后保持清空状态；带着关键词进搜索结果后回来会重新允许。
+  const autoPicked = useRef(false)
+  useEffect(() => {
+    if (wdParam) {
+      autoPicked.current = false
+      return
+    }
+    if (autoPicked.current || categoriesLoading || !categories.length || !usable.length) return
+    autoPicked.current = true
+    if (browse.bucket) return
+    pickBucket(categories[0].name)
+  }, [wdParam, categoriesLoading, categories, usable.length, browse.bucket, pickBucket])
 
   const isBrowsing = !wdParam
   const source = isBrowsing ? browse.results : search.results
@@ -211,12 +235,7 @@ export function Search(): JSX.Element {
           categories={categories}
           loading={categoriesLoading}
           active={browse.bucket}
-          onPick={(name) => {
-            // 「全部」要把每个子分类都查一遍（电影就有 8 个），慢得多。
-            // 所以点到多子分类的大类时先默认落在第一个子分类上，想全看再点「全部」。
-            const bucket = categories.find((c) => c.name === name)
-            void browseCategory(name, bucket && bucket.subs.length > 1 ? bucket.subs[0].name : '')
-          }}
+          onPick={pickBucket}
         />
       ) : null}
 
@@ -314,12 +333,6 @@ export function Search(): JSX.Element {
   )
 }
 
-/** 大类下有多少个站点能查（一个站点可能在多个子分类里出现，要去重） */
-function bucketSites(bucket: CategoryBucket | undefined): number {
-  if (!bucket) return 0
-  return new Set(bucket.subs.flatMap((s) => s.sites.map((x) => x.siteKey))).size
-}
-
 /** 目录页的副标题：说明有多少个站点能读出来分类 */
 function BrowseSub(): JSX.Element {
   const categories = useApp((s) => s.categories)
@@ -368,7 +381,6 @@ function SubBar(): JSX.Element | null {
           onClick={() => void browseCategory(bucket.name, browse.sub === s.name ? '' : s.name)}
         >
           {s.name}
-          <span className="chip-count">{s.sites.length}</span>
         </button>
       ))}
     </div>
@@ -414,9 +426,6 @@ function CategoryBar({
           onClick={() => onPick(c.name)}
         >
           <span className="cat-name">{c.name}</span>
-          <span className="cat-meta">
-            {bucketSites(c)} 个源 · {c.subs.length} 个子分类
-          </span>
         </button>
       ))}
     </div>

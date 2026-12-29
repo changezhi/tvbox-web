@@ -1,0 +1,1 @@
+function n(e){return/\.(m3u8|mp4|flv|mkv|ts|avi|mov|webm|m4v|rmvb|wmv|mp3|m4a)(\?|#|$)/i.test(e)}function s(e){return/\.m3u8(\?|#|$)/i.test(e)||/\/hls\//i.test(e)}function m(e){if(!e.length)return 0;const t=e.findIndex(i=>i.episodes.length>0&&n(i.episodes[0].url));return t>=0?t:0}export{s as a,n as i,m as p};

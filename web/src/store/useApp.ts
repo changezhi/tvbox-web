@@ -648,10 +648,22 @@ export const useApp = create<AppState>((set, get) => ({
     const runId = ++browseRunId
     // 换分类就把手上那份预取作废
     browsePrefetch = null
+    // 「全部」会同时查多个站点：哪个站点先回来就先合并渲染，不等全部返回
+    const progress = new Map<string, SiteSearchResult>()
     set({ browse: { ...emptyBrowse(), bucket, sub, running: true } })
     try {
-      const page = await window.api.category.browse(bucket, sub, 1)
+      const page = await window.api.category.browse(bucket, sub, 1, {
+        onResult: (result) => {
+          if (runId !== browseRunId) return
+          progress.set(result.siteKey, result)
+          set((s) => ({
+            browse: { ...s.browse, results: [...progress.values()] }
+          }))
+        }
+      })
       if (runId !== browseRunId) return
+      // 兜底：若某个实现没走 onResult，最终结果里也补齐
+      for (const r of page.results) if (!progress.has(r.siteKey)) progress.set(r.siteKey, r)
       set((s) => ({
         browse: {
           ...s.browse,
@@ -659,7 +671,7 @@ export const useApp = create<AppState>((set, get) => ({
           sub,
           page: page.page,
           pageCount: page.pageCount,
-          results: page.results
+          results: [...progress.values()]
         }
       }))
       // 首屏已经上屏了，趁用户看第一页的时候把下一页拉好

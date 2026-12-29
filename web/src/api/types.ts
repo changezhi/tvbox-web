@@ -23,6 +23,7 @@ import type {
   SearchProgress,
   SearchResponse,
   Site,
+  SiteSearchResult,
   SourcePresetInfo,
   TestResult,
   Vod,
@@ -74,7 +75,12 @@ export interface DesktopApi {
   }
   category: {
     list: () => Promise<CategoryBucket[]>
-    browse: (bucket: string, sub?: string, page?: number) => Promise<CategoryPage>
+    browse: (
+      bucket: string,
+      sub?: string,
+      page?: number,
+      options?: { onResult?: (result: SiteSearchResult) => void }
+    ) => Promise<CategoryPage>
   }
   home: {
     sections: (force?: boolean) => Promise<HomeSection[]>

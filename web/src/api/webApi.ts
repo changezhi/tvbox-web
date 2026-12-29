@@ -27,6 +27,7 @@ import type {
 } from '@shared/types'
 import { parseConfig } from '@shared/config'
 import { normalizeName } from '@/utils/normalize'
+import { clearLiveHealth, getLiveHealth, loadLive, probeLive } from './live'
 import type { DesktopApi } from './types'
 
 /* ------------------------------------------------------------------ *
@@ -548,7 +549,7 @@ interface ClassItem {
   pid: string
 }
 
-let categoryCache: { at: number; buckets: CategoryBucket[] } | null = null
+let categoryCache: { at: number; key: string; buckets: CategoryBucket[] } | null = null
 
 async function fetchClassTree(site: Site): Promise<ClassItem[]> {
   const data = await post<{ list: ClassItem[] }>('/api/class/tree', { site, ctx: engineContext() })
@@ -596,26 +597,46 @@ function buildBuckets(trees: { site: Site; classes: ClassItem[] }[]): CategoryBu
     if (!subs?.size) continue
     out.push({
       name: bucket,
-      subs: [...subs.entries()].map(([name, bySite]) => ({
-        name,
-        sites: [...bySite.entries()].map(([siteKey, v]) => ({
-          siteKey,
-          siteName: v.siteName,
-          typeIds: v.ids
+      subs: reorderBucketSubs(
+        bucket,
+        [...subs.entries()].map(([name, bySite]) => ({
+          name,
+          sites: [...bySite.entries()].map(([siteKey, v]) => ({
+            siteKey,
+            siteName: v.siteName,
+            typeIds: v.ids
+          }))
         }))
-      }))
+      )
     })
   }
   return out
 }
 
+/** 电影子分类里把伦理片 / 理论片（含常见笔误「理伦片」）挪到战争片后面紧挨着 */
+const MOVIE_MOVES = ['伦理片', '理论片', '理伦片']
+
+function reorderBucketSubs(bucket: string, subs: CategoryBucket['subs']): CategoryBucket['subs'] {
+  if (bucket !== '电影') return subs
+  const moved = subs.filter((s) => MOVIE_MOVES.includes(s.name))
+  if (!moved.length) return subs
+  moved.sort((a, b) => MOVIE_MOVES.indexOf(a.name) - MOVIE_MOVES.indexOf(b.name))
+  const rest = subs.filter((s) => !MOVIE_MOVES.includes(s.name))
+  const at = rest.findIndex((s) => s.name === '战争片')
+  const to = at >= 0 ? at + 1 : rest.length
+  rest.splice(to, 0, ...moved)
+  return rest
+}
+
 async function ensureCategories(force = false): Promise<CategoryBucket[]> {
-  if (!force && categoryCache && Date.now() - categoryCache.at < 10 * 60_000) {
-    return categoryCache.buckets
-  }
   const sites = collectSites().filter(
     (s) => s.enabled && !s.unsupported && s.api && (s.type === 3 || s.type === 4)
   )
+  // 站点集合变了（换订阅 / 启停站点）缓存立即作废，不能继续拿上一套目录
+  const key = sites.map((s) => s.key).join('|')
+  if (!force && categoryCache && categoryCache.key === key && Date.now() - categoryCache.at < 10 * 60_000) {
+    return categoryCache.buckets
+  }
   const trees = await Promise.all(
     sites.slice(0, 12).map(async (site) => {
       try {
@@ -627,30 +648,42 @@ async function ensureCategories(force = false): Promise<CategoryBucket[]> {
     })
   )
   const buckets = buildBuckets(trees)
-  categoryCache = { at: Date.now(), buckets }
+  // 一个分类都没读到时不要缓存空结果，否则之后 10 分钟内都读不出目录
+  if (buckets.length) categoryCache = { at: Date.now(), key, buckets }
   return buckets
 }
 
-/** 某站点在某几个分类 id 上的一页（多个 id 时合并去重） */
-async function browseOne(site: Site, typeIds: string[], page: number): Promise<Vod[]> {
-  const out: Vod[] = []
-  const seen = new Set<string>()
-  for (const id of typeIds.length ? typeIds : ['']) {
-    const data = await post<{ list: Vod[] }>('/api/list', {
-      site,
-      typeId: id || undefined,
-      page,
-      limit: 30,
-      ctx: engineContext()
-    })
-    for (const v of Array.isArray(data?.list) ? data.list : []) {
-      const key = String(v.vod_id)
-      if (seen.has(key)) continue
-      seen.add(key)
-      out.push({ ...v, siteKey: site.key, siteName: site.name })
+/** 某站点在某个分类 id 上的一页 */
+async function fetchListPage(site: Site, typeId: string, page: number): Promise<Vod[]> {
+  const data = await post<{ list: Vod[] }>('/api/list', {
+    site,
+    typeId: typeId || undefined,
+    page,
+    limit: 30,
+    ctx: engineContext()
+  })
+  return (Array.isArray(data?.list) ? data.list : []).map((v) => ({
+    ...v,
+    siteKey: site.key,
+    siteName: site.name
+  }))
+}
+
+/** 限制同时飞出去的后端请求数：全部子分类一起查时不要一次把上游打满 */
+function createLimiter(limit: number): <T>(task: () => Promise<T>) => Promise<T> {
+  let active = 0
+  const waiting: Array<() => void> = []
+  return async <T>(task: () => Promise<T>): Promise<T> => {
+    if (active >= limit) await new Promise<void>((resolve) => waiting.push(resolve))
+    active++
+    try {
+      return await task()
+    } finally {
+      active--
+      const wake = waiting.shift()
+      if (wake) wake()
     }
   }
-  return out
 }
 
 const api: DesktopApi = {
@@ -890,13 +923,13 @@ const api: DesktopApi = {
 
   category: {
     async list() {
-      const buckets = await ensureCategories(true)
+      const buckets = await ensureCategories()
       if (!buckets.length) {
         throw new Error('没有读到分类目录：请先在「影视源」页启用几个苹果CMS站点并测试通过')
       }
       return buckets
     },
-    async browse(bucket, sub = '', page = 1) {
+    async browse(bucket, sub = '', page = 1, options) {
       const buckets = await ensureCategories()
       const target = buckets.find((b) => b.name === bucket)
       if (!target) throw new Error(`没有读到「${bucket}」这个分类，先到「影视源」页测一下站点`)
@@ -913,12 +946,37 @@ const api: DesktopApi = {
         }
       }
 
+      // 同一站点在「全部」下可能对应多个子分类 id：并行去查（全局限流 8），
+      // 站点一返回就通过 onResult 回调交给页面先渲染，不用等所有站点都回来。
+      const limited = createLimiter(8)
+      const emit = (result: SiteSearchResult): void => {
+        if (!options?.onResult) return
+        try {
+          options.onResult(result)
+        } catch {
+          /* 订阅者异常不影响其余站点抓取 */
+        }
+      }
       const results = await Promise.all(
         [...grouped.entries()].map(async ([siteKey, g]): Promise<SiteSearchResult> => {
           const started = Date.now()
           try {
-            const list = await browseOne(findSite(siteKey), g.ids, page)
-            return {
+            const site = findSite(siteKey)
+            const ids = g.ids.length ? g.ids : ['']
+            const pages = await Promise.all(
+              ids.map((id) => limited(() => fetchListPage(site, id, page)))
+            )
+            const list: Vod[] = []
+            const seen = new Set<string>()
+            for (const pageList of pages) {
+              for (const v of pageList) {
+                const key = String(v.vod_id)
+                if (seen.has(key)) continue
+                seen.add(key)
+                list.push(v)
+              }
+            }
+            const result: SiteSearchResult = {
               siteKey,
               siteName: g.siteName,
               ok: true,
@@ -926,8 +984,10 @@ const api: DesktopApi = {
               message: list.length ? `找到 ${list.length} 条` : '这一页没有数据',
               list
             }
+            emit(result)
+            return result
           } catch (err) {
-            return {
+            const result: SiteSearchResult = {
               siteKey,
               siteName: g.siteName,
               ok: false,
@@ -935,6 +995,8 @@ const api: DesktopApi = {
               message: (err as Error).message,
               list: []
             }
+            emit(result)
+            return result
           }
         })
       )
@@ -1048,20 +1110,23 @@ const api: DesktopApi = {
   },
 
   live: {
-    async load(): Promise<LiveResult> {
-      throw new Error('网页版首版暂未开放电视直播')
+    async load(force?: boolean): Promise<LiveResult> {
+      const lives = allParsed().flatMap((p) =>
+        p.lives.map((l) => ({ name: l.name || '直播源', url: l.url }))
+      )
+      return loadLive(lives, force)
     },
     async resolve(url: string): Promise<LiveResolved> {
       return { url, referer: '' }
     },
     async health() {
-      return {}
+      return getLiveHealth()
     },
-    async probe() {
-      return {}
+    probe(urls, options) {
+      return probeLive(urls, options)
     },
     async clearHealth() {
-      return {}
+      return clearLiveHealth()
     }
   },
 
