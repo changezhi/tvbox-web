@@ -8,6 +8,12 @@ import { mergeResults, useApp } from '@/store/useApp'
 import { normalizeName } from '@/utils/normalize'
 import type { CategoryBucket } from '@shared/types'
 
+/**
+ * 「只看某个源」的筛选按关键词记住。Search 每次进出都会重新挂载，
+ * 放在组件里就会被重置成「全部」——用户会觉得返回后状态跳了。
+ */
+const siteFilterMemo = new Map<string, string | null>()
+
 export function Search(): JSX.Element {
   const [params, setParams] = useSearchParams()
   const sites = useApp((s) => s.sites)
@@ -25,7 +31,14 @@ export function Search(): JSX.Element {
   const updateSettings = useApp((s) => s.updateSettings)
 
   const wdParam = params.get('wd') ?? ''
-  const [siteFilter, setSiteFilter] = useState<string | null>(null)
+  // 「只看某个源」这个筛选也按关键词记下来：从结果点进详情再返回时不该被清掉
+  const [siteFilter, setSiteFilterRaw] = useState<string | null>(
+    () => siteFilterMemo.get(wdParam) ?? null
+  )
+  const setSiteFilter = useCallback((next: string | null) => {
+    siteFilterMemo.set(wdParam, next)
+    setSiteFilterRaw(next)
+  }, [wdParam])
   /** 已经发起过的关键词，避免 URL 变化重复触发 */
   const lastRun = useRef('')
 
@@ -34,14 +47,23 @@ export function Search(): JSX.Element {
     [sites]
   )
 
-  // 顶部搜索框进来时自动开搜；没有关键词时进分类目录
+  // 顶部搜索框进来时自动开搜；没有关键词时进分类目录。
+  //
+  // 但「从结果页点进详情、再返回」不该重新搜一遍：store 里已经有同一关键词的结果
+  // 就直接接着用。以前每次返回都会重跑一遍全站搜索——列表先被清空再重新填满，
+  // 滚动位置也跟着丢，看起来就是「自己刷新了」。
   useEffect(() => {
     if (!wdParam || !usable.length) return
     if (lastRun.current === wdParam) return
     lastRun.current = wdParam
+    const current = useApp.getState().search
+    if (current.wd === wdParam && current.results.length > 0 && !current.running) {
+      siteFilterMemo.set(wdParam, siteFilterMemo.get(wdParam) ?? null)
+      return
+    }
     setSiteFilter(null)
     void runSearch(wdParam)
-  }, [wdParam, usable.length, runSearch])
+  }, [wdParam, usable.length, runSearch, setSiteFilter])
 
   // 目录是懒加载的：第一次进没有关键词的页面时拉一次，之后复用
   // 失败（如网页版未开放分类浏览）只提示一次，避免 categoriesLoading 变化反复触发
