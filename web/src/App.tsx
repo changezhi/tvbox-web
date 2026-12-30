@@ -156,6 +156,9 @@ function useScrollRestore(ref: React.RefObject<HTMLElement | null>): void {
     const el = ref.current
     if (!el) return
     const save = (): void => {
+      // 页面切走时内容被卸载、可滚动高度会瞬间塌成 0，浏览器顺手把 scrollTop 也归零。
+      // 那不是「用户滚到顶部」，别记成位置，否则返回时会回到最上面。
+      if (el.scrollHeight <= el.clientHeight + 1) return
       positions.current.set(activeKey.current, el.scrollTop)
     }
     el.addEventListener('scroll', save, { passive: true })
@@ -171,14 +174,33 @@ function useScrollRestore(ref: React.RefObject<HTMLElement | null>): void {
       el.scrollTop = 0
       return
     }
-    const apply = (): void => {
-      el.scrollTop = Math.min(saved, el.scrollHeight)
+    // 刚返回时列表可能还没铺满（首屏图片、懒加载分块都在路上），这一刻设 scrollTop
+    // 会被浏览器夹到当下能滚动的最大值，也就是看起来「回到了顶部」。先设一次，
+    // 再补几帧和两次延时重试，直到真的落到目标位置；用户自己一动滚轮就立刻放手。
+    let cancelled = false
+    const stop = (): void => {
+      cancelled = true
     }
-    const raf = requestAnimationFrame(apply)
-    const timer = window.setTimeout(apply, 150)
+    el.addEventListener('wheel', stop, { passive: true, once: true })
+    el.addEventListener('touchstart', stop, { passive: true, once: true })
+    let tries = 0
+    let raf = 0
+    const apply = (): void => {
+      if (cancelled || !el.isConnected) return
+      el.scrollTop = saved
+      if (Math.abs(el.scrollTop - saved) > 1 && tries < 20) {
+        tries += 1
+        raf = requestAnimationFrame(apply)
+      }
+    }
+    apply()
+    const timers = [window.setTimeout(apply, 150), window.setTimeout(apply, 450)]
     return () => {
+      cancelled = true
       cancelAnimationFrame(raf)
-      window.clearTimeout(timer)
+      el.removeEventListener('wheel', stop)
+      el.removeEventListener('touchstart', stop)
+      for (const t of timers) window.clearTimeout(t)
     }
   }, [key, ref])
 }
