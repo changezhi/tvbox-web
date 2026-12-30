@@ -153,6 +153,8 @@ function useScrollRestore(ref: React.RefObject<HTMLElement | null>): void {
   const activeKey = useRef(key)
   /** 正在还原位置时，页面自己滚出来的事件不算「用户的位置」 */
   const restoring = useRef(false)
+  /** 用户最后一次自己滚动的时刻（用来判断 scrollTop=0 是不是真的在顶部） */
+  const lastInput = useRef(0)
 
   useEffect(() => {
     const el = ref.current
@@ -162,10 +164,25 @@ function useScrollRestore(ref: React.RefObject<HTMLElement | null>): void {
       // 页面切走时内容被卸载、可滚动高度会瞬间塌成 0，浏览器顺手把 scrollTop 也归零。
       // 那不是「用户滚到顶部」，别记成位置，否则返回时会回到最上面。
       if (el.scrollHeight <= el.clientHeight + 1) return
-      positions.current.set(activeKey.current, el.scrollTop)
+      const top = el.scrollTop
+      // 还有一路：切路由的那一下也会冒出一个 scrollTop=0 的事件（内容还在，位置被重置）。
+      // 只有用户自己动过滚轮/触屏/键盘/滚动条之后的 0 才算「真的滚到顶部」。
+      if (top === 0 && Date.now() - lastInput.current > 1200) return
+      positions.current.set(activeKey.current, top)
+    }
+    const markInput = (): void => {
+      lastInput.current = Date.now()
     }
     el.addEventListener('scroll', save, { passive: true })
-    return () => el.removeEventListener('scroll', save)
+    for (const type of ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const) {
+      el.addEventListener(type, markInput, { passive: true })
+    }
+    return () => {
+      el.removeEventListener('scroll', save)
+      for (const type of ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const) {
+        el.removeEventListener(type, markInput)
+      }
+    }
   }, [ref])
 
   useLayoutEffect(() => {
