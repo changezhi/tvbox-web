@@ -151,11 +151,14 @@ function useScrollRestore(ref: React.RefObject<HTMLElement | null>): void {
   const key = `${location.pathname}${location.search}`
   const positions = useRef(new Map<string, number>())
   const activeKey = useRef(key)
+  /** 正在还原位置时，页面自己滚出来的事件不算「用户的位置」 */
+  const restoring = useRef(false)
 
   useEffect(() => {
     const el = ref.current
     if (!el) return
     const save = (): void => {
+      if (restoring.current) return
       // 页面切走时内容被卸载、可滚动高度会瞬间塌成 0，浏览器顺手把 scrollTop 也归零。
       // 那不是「用户滚到顶部」，别记成位置，否则返回时会回到最上面。
       if (el.scrollHeight <= el.clientHeight + 1) return
@@ -174,33 +177,44 @@ function useScrollRestore(ref: React.RefObject<HTMLElement | null>): void {
       el.scrollTop = 0
       return
     }
-    // 刚返回时列表可能还没铺满（首屏图片、懒加载分块都在路上），这一刻设 scrollTop
-    // 会被浏览器夹到当下能滚动的最大值，也就是看起来「回到了顶部」。先设一次，
-    // 再补几帧和两次延时重试，直到真的落到目标位置；用户自己一动滚轮就立刻放手。
+    // 刚返回时列表可能还没铺满（搜索结果的卡片、首页封面都在陆续上屏），这一刻设
+    // scrollTop 会被浏览器夹到当下能滚动的最大值，也就是看起来「回到了顶部」。
+    // 所以在两秒内一帧一帧地补设，直到真的落到位；用户自己一动滚轮/触屏就立刻放手。
+    restoring.current = true
     let cancelled = false
     const stop = (): void => {
       cancelled = true
     }
+    const finish = (): void => {
+      restoring.current = false
+    }
     el.addEventListener('wheel', stop, { passive: true, once: true })
     el.addEventListener('touchstart', stop, { passive: true, once: true })
-    let tries = 0
-    let raf = 0
-    const apply = (): void => {
-      if (cancelled || !el.isConnected) return
-      el.scrollTop = saved
-      if (Math.abs(el.scrollTop - saved) > 1 && tries < 20) {
-        tries += 1
-        raf = requestAnimationFrame(apply)
+    el.addEventListener('keydown', stop, { once: true })
+    const started = performance.now()
+    const tick = (): void => {
+      if (cancelled || !el.isConnected) {
+        finish()
+        return
       }
+      el.scrollTop = saved
+      if (Math.abs(el.scrollTop - saved) <= 1) {
+        finish()
+        return
+      }
+      if (performance.now() - started > 2000) {
+        finish()
+        return
+      }
+      requestAnimationFrame(tick)
     }
-    apply()
-    const timers = [window.setTimeout(apply, 150), window.setTimeout(apply, 450)]
+    tick()
     return () => {
       cancelled = true
-      cancelAnimationFrame(raf)
+      restoring.current = false
       el.removeEventListener('wheel', stop)
       el.removeEventListener('touchstart', stop)
-      for (const t of timers) window.clearTimeout(t)
+      el.removeEventListener('keydown', stop)
     }
   }, [key, ref])
 }
