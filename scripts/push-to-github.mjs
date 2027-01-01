@@ -9,13 +9,13 @@
  *   2. 仓库根目录的 .github-token.txt（只放 token 一行；脚本不会读取后打印它）
  *   这个 token 只需要 fine-grained PAT，勾上：
  *     - Contents: Read and write
- *     - Workflows: Read and write（要建 .github/workflows/pages.yml 就必须有）
+ *     - Workflows: Read and write（要建 .github/workflows/build-docs.yml 就必须有）
  *     - Administration: Read and write（要顺带开 Pages / 设变量时需要）
  *
  * 用法：
  *   node scripts/push-to-github.mjs --dry-run
- *   node scripts/push-to-github.mjs --owner TWM228111 --repo tvbox-web --create
- *   node scripts/push-to-github.mjs --owner TWM228111 --repo tvbox-web \
+ *   node scripts/push-to-github.mjs --owner changezhi --repo tvbox-web --create
+ *   node scripts/push-to-github.mjs --owner changezhi --repo tvbox-web \
  *        --page-url https://tvbox-web-engine.xxx.workers.dev
  */
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs'
@@ -123,7 +123,7 @@ if (dryRun) {
 }
 
 if (!owner || !repo) {
-  console.error('\n缺少 --owner / --repo。例：--owner TWM228111 --repo tvbox-web')
+  console.error('\n缺少 --owner / --repo。例：--owner changezhi --repo tvbox-web')
   process.exit(1)
 }
 

@@ -9,7 +9,7 @@
 
 | | 地址 |
 |---|---|
-| 前端 | https://twm228111.github.io/tvbox-web/ |
+| 前端 | https://changezhi.github.io/tvbox-web/ |
 | 后端（抓取引擎） | https://tvbox-engine.netlify.app/api/health |
 
 后端地址已编进前端产物（`VITE_ENGINE_URL`），打开站点无需带任何参数。
@@ -110,10 +110,9 @@ node scripts/push-to-github.mjs --owner <你> --repo <仓库名>  # 没有本地
 然后仓库 **Settings → Pages → Source** 里选 `Deploy from a branch`、`main` / `/docs`，
 push 之后会自动重新发布。
 
-> 仓库里还留了一份 `.github/workflows/pages.yml`（用 Actions 构建）。它需要额外的
-> `workflow` 授权才能推送工作流文件，个人账号下更省事的做法就是上面的 `docs/` 路线；
-> 你如果偏好 Actions，把那个文件推到 `main`、再把 Pages 的 Source 换成 GitHub Actions
-> 即可，两条路产物一致。
+> 仓库里另有 `.github/workflows/build-docs.yml`：`web/` `worker/` `shared/` `scripts/`
+> 有改动推到 `main` 后自动重建 `docs/` 并提交，Pages 仍然从 `main` 的 `/docs` 发布。
+> 本地手动构建只是不想等 Actions 时的快捷方式，两条路产物一致。
 
 ### 后端（任选一个，代码是同一份）
 
