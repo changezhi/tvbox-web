@@ -42,7 +42,7 @@ export function Home(): JSX.Element {
   return (
     <div className="page">
       <div className="hero">
-        <h1 className="hero-title">TVBox Desktop</h1>
+        <h1 className="hero-title">TVBox 网页版</h1>
         <div className="hero-actions">
           <NavLink to="/settings" className="btn btn-primary" title="配置源：已添加 / 已启用">
             配置源

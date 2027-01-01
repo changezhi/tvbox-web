@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -38,6 +39,12 @@ const strictCsp = () => ({
 })
 
 export default defineConfig(({ mode }) => ({
+  // 版本号从 web/package.json 读出来注入，页面上的 v1.0.0 才不是写死的常量
+  define: {
+    __APP_VERSION__: JSON.stringify(
+      JSON.parse(readFileSync(resolve(here, 'package.json'), 'utf8')).version
+    )
+  },
   base: './',
   root: here,
   resolve: {

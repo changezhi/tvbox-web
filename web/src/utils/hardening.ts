@@ -111,11 +111,16 @@ export function installConfirmDialog(): void {
         delete el.dataset.twConfirmed
         return
       }
-      const label = (el.textContent ?? '').replace(/\s+/g, '')
+      // 文案优先取按钮文字；只有图标时退回 aria-label / title。
+      // 以前只看 textContent，纯图标按钮（删除解析接口、删除观看记录）永远匹配不到，
+      // 点了直接跳到 onClick 里的 window.confirm —— 而它已被替换成恒 true，等于没确认。
+      const text = (el.textContent ?? '').replace(/\s+/g, '')
+      const iconOnly = !text
+      const label = text || (el.getAttribute('aria-label') ?? el.getAttribute('title') ?? '').replace(/\s+/g, '')
       if (!label) return
       if (!DANGER_LABELS.some((word) => label === word || label.startsWith(word))) return
-      // 只拦会真做破坏性动作的：带 danger 样式的、或者文案本身就是动词按钮
-      const danger = /danger|del/i.test(el.className) || label.length <= 4
+      // 只拦会真做破坏性动作的：带 danger 样式的、纯图标按钮、或者文案本身就是动词按钮
+      const danger = iconOnly || /danger|del/i.test(el.className) || text.length <= 4
       if (!danger) return
       event.preventDefault()
       event.stopPropagation()

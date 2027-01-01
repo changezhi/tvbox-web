@@ -268,7 +268,7 @@ function FirstRun(): JSX.Element {
     <div className="page">
       <div className="first-run">
         <div className="first-run-logo">T</div>
-        <h1 className="first-run-title">欢迎使用 TVBox Desktop</h1>
+        <h1 className="first-run-title">欢迎使用 TVBox 网页版</h1>
         <p className="first-run-desc">
           本站只是一个影视聚合页面，本身不内置任何影视源，所以陌生人打开时影视源列表是空的。
           只有填入你自己的私有订阅地址后，才会加载影片并可以搜索、多线路选集播放；订阅只保存在本机浏览器，不会上传。

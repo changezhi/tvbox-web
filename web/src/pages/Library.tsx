@@ -160,16 +160,9 @@ export function Library(): JSX.Element {
                 <button
                   type="button"
                   className="btn btn-sm btn-ghost"
+                  aria-label={`删除「${group.name}」${group.items.length > 1 ? `在 ${group.items.length} 个源上的` : '的'}观看记录`}
                   title={group.items.length > 1 ? '删除这部片在所有源上的记录' : '从历史里删除'}
-                  onClick={() => {
-                    if (
-                      group.items.length > 1 &&
-                      !window.confirm(`删除「${group.name}」在 ${group.items.length} 个源上的观看记录？`)
-                    ) {
-                      return
-                    }
-                    void removeHistory(group.key)
-                  }}
+                  onClick={() => void removeHistory(group.key)}
                 >
                   <Icon name="trash" size={13} />
                 </button>

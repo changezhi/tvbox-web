@@ -6,6 +6,7 @@ import { EmptyState } from '@/components/EmptyState'
 import { Icon } from '@/components/icons'
 import { useApp } from '@/store/useApp'
 import { createArt } from '@/utils/artplayer'
+import { copyText } from '@/utils/hardening'
 
 type HealthMap = Record<string, LiveHealth>
 
@@ -104,7 +105,8 @@ export function Live(): JSX.Element {
       if (!urls.length) return null
       try {
         const next = await window.api.live.probe(urls, options)
-        setHealth(next)
+        // 每批只返回本批 url 的结果：直接 setHealth(next) 会把前几批、别的分组的体检结果全冲掉
+        setHealth((prev) => (options?.force ? next : { ...prev, ...next }))
         return next
       } catch (err) {
         notify(`线路体检失败：${(err as Error).message}`, 'danger')
@@ -278,8 +280,8 @@ export function Live(): JSX.Element {
 
   const copyUrl = useCallback(async (): Promise<void> => {
     if (!url) return
-    await navigator.clipboard.writeText(url)
-    notify('播放地址已复制', 'success')
+    const ok = await copyText(url)
+    notify(ok ? '播放地址已复制' : '复制失败，可以手动选中下面的地址', ok ? 'success' : 'warn')
   }, [url, notify])
 
   const recheck = useCallback(async (): Promise<void> => {
@@ -312,7 +314,7 @@ export function Live(): JSX.Element {
 
   const shown = showDead ? channels : visible
 
-  if (!liveSourceCount && !live?.total) {
+  if (!liveSourceCount && !liveLoading && !live?.total) {
     return (
       <div className="page">
         <div className="page-head">
@@ -323,8 +325,12 @@ export function Live(): JSX.Element {
         </div>
         <EmptyState
           icon={<Icon name="live" size={26} />}
-          title="当前配置里没有直播源"
-          desc="你添加的配置文件中 lives 字段为空。换一个包含直播的配置源，或在配置文件里补上 lives 后再同步。"
+          title={liveSourceCount ? '直播源没拉到频道' : '配置里没有直播源，内置公开源也没拉到频道'}
+          desc={
+            liveSourceCount
+              ? '点右上角「重新拉取」再试一次；仍然为空说明这些直播源已经失效。'
+              : '你添加的配置文件中 lives 字段为空，网页版会退回内置的公开直播源，但这次也没有拉到频道。可以在配置文件里补上 lives 后再同步，或稍后点「重新拉取」。'
+          }
           actions={
             <NavLink to="/settings" className="btn btn-primary">
               管理配置源

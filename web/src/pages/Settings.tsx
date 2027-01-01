@@ -227,7 +227,7 @@ export function Settings(): JSX.Element {
         <section className="section">
           <div className="section-head">
             <div className="section-title">配置格式</div>
-            <div className="section-more">完整规范见项目根目录「功能框架.txt」第 5 章</div>
+            <div className="section-more">格式示例见下方，完整说明见仓库 README</div>
           </div>
           <div className="panel">
             <div className="code-block">{JSON_SAMPLE}</div>
@@ -242,8 +242,8 @@ export function Settings(): JSX.Element {
                 其余字段自动归一化。
               </div>
               <div>
-                · 桌面端无法运行 Java jar / dex 形式的 spider，
-                <span className="mono">type=0</span> 的站点会被标记「需 Spider」并跳过。
+                · 网页版无法运行 Java jar / dex 形式的 spider，
+                <span className="mono">type=0</span> 的站点会被标记为不支持并跳过。
               </div>
             </div>
           </div>
@@ -263,12 +263,12 @@ export function Settings(): JSX.Element {
             </div>
             <div className="kv">
               <div className="kv-key">运行环境</div>
-              <div className="kv-value mono">
-                Electron {info?.electron ?? '—'} · Chromium {info?.chrome ?? '—'} · Node {info?.node ?? '—'}
+              <div className="kv-value mono truncate" title={info?.chrome}>
+                浏览器 · {info?.chrome ?? '—'}
               </div>
             </div>
             <div className="kv">
-              <div className="kv-key">数据目录</div>
+              <div className="kv-key">数据位置</div>
               <div className="kv-value mono truncate" title={info?.userData}>
                 {info?.userData ?? '—'}
               </div>
@@ -276,7 +276,7 @@ export function Settings(): JSX.Element {
             <div className="kv">
               <div className="kv-key">开源组件</div>
               <div className="kv-value">
-                Electron · React · ArtPlayer · hls.js · cheerio
+                React · React Router · ArtPlayer · hls.js · Vite
               </div>
             </div>
           </div>
@@ -442,7 +442,13 @@ function ParseSettingsSection(): JSX.Element {
                       测一下
                     </button>
                     {item.origin === 'custom' ? (
-                      <button type="button" className="btn btn-sm btn-danger" onClick={() => void remove(item)}>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-danger"
+                        aria-label={`删除解析接口「${item.name}」`}
+                        title="删除"
+                        onClick={() => void remove(item)}
+                      >
                         <Icon name="trash" size={13} />
                       </button>
                     ) : null}
@@ -756,6 +762,10 @@ function AiSettingsSection({ settings, onPatch }: GeneralProps): JSX.Element {
         </div>
       </div>
       <div className="panel panel-body-pad">
+        <div className="banner banner-info" style={{ marginBottom: 12 }}>
+          网页版暂未启用 AI 剧情总结：这一步需要服务端拉流抽帧，浏览器里跑不了。
+          下面的配置只是保留给完整版使用的占位项，保存了也不会生效。
+        </div>
         <div className="field">
           <label>DeepSeek API Key</label>
           <div className="hstack">
@@ -773,8 +783,8 @@ function AiSettingsSection({ settings, onPatch }: GeneralProps): JSX.Element {
             </button>
           </div>
           <div className="field-hint">
-            在 <span className="mono">platform.deepseek.com</span> 的「API keys」里创建。只保存在本机{' '}
-            <span className="mono">data/settings.json</span>，不会上传到任何地方。
+            在 <span className="mono">platform.deepseek.com</span> 的「API keys」里创建。只保存在本机浏览器
+            的 localStorage，不会上传到任何地方。
           </div>
         </div>
 
@@ -802,11 +812,6 @@ function AiSettingsSection({ settings, onPatch }: GeneralProps): JSX.Element {
             onChange={(e) => patchAi({ baseUrl: e.target.value })}
           />
           <div className="field-hint">换成任何 OpenAI 兼容的服务都可以，会自动拼 /chat/completions</div>
-        </div>
-
-        <div className="banner banner-info">
-          点播放页的「AI 总结本集」时，会把片名、集名、类型、年份、演员和站点简介发给 DeepSeek，
-          用来生成这一集的剧情。不会发送播放地址，也不会在后台自动调用。
         </div>
 
         <div className="hstack" style={{ marginTop: 14 }}>

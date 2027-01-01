@@ -783,9 +783,11 @@ const api: DesktopApi = {
         parseCount: 0,
         raw: body
       }
-      const list = [...readSources().filter((s) => s.url !== input.url), summarizeSource(source, parsed)]
+      const saved = summarizeSource(source, parsed)
+      const list = [...readSources().filter((s) => s.url !== input.url), saved]
       writeSources(list)
-      return list[0]
+      homeCache = null
+      return saved
     },
 
     async update(id, patch) {
@@ -796,12 +798,15 @@ const api: DesktopApi = {
       list[index] = next
       writeSources(list)
       parsedCache.delete(id)
+      // 改名称/地址/启停都换了站点集合，首页内容位缓存必须一起作废
+      homeCache = null
       return next
     },
 
     async remove(id) {
       writeSources(readSources().filter((s) => s.id !== id))
       parsedCache.delete(id)
+      homeCache = null
     },
 
     async sync(id) {
@@ -863,11 +868,13 @@ const api: DesktopApi = {
       const map = readOverrides()
       map[key] = { ...(map[key] ?? {}), enabled }
       writeOverrides(map)
+      homeCache = null
     },
     async setAllEnabled(keys, enabled) {
       const map = readOverrides()
       for (const key of keys) map[key] = { ...(map[key] ?? {}), enabled }
       writeOverrides(map)
+      homeCache = null
     },
     async test(key) {
       const site = findSite(key)
