@@ -9,6 +9,18 @@ import { formatClock, relativeTime, watchPercent } from '@/utils/format'
 
 type Tab = 'favorites' | 'history'
 
+/** 同一部片按「集」各存一条历史，页面上一个站点只该出现一次，计数也别虚高 */
+function uniqueBySite(items: HistoryItem[]): HistoryItem[] {
+  const seen = new Set<string>()
+  const out: HistoryItem[] = []
+  for (const item of items) {
+    if (seen.has(item.siteKey)) continue
+    seen.add(item.siteKey)
+    out.push(item)
+  }
+  return out
+}
+
 export function Library(): JSX.Element {
   const favorites = useApp((s) => s.favorites)
   const history = useApp((s) => s.history)
@@ -101,6 +113,7 @@ export function Library(): JSX.Element {
       <div className="library-history">
         {history.map((group) => {
           const item = shownOf(group)
+          const siteItems = uniqueBySite(group.items)
           const pct = watchPercent(item)
           const altKey = libraryKey(item.siteKey, item.vodId)
           const playTo = `/play/${encodeURIComponent(item.siteKey)}/${encodeURIComponent(item.vodId)}/${item.lineIndex}/${item.epIndex}`
@@ -132,10 +145,10 @@ export function Library(): JSX.Element {
                     </span>
                   </div>
                 ) : null}
-                {group.items.length > 1 ? (
+                {siteItems.length > 1 ? (
                   <div className="history-sources">
-                    <span className="text-3 fs-12">{group.items.length} 个源</span>
-                    {group.items.map((alt) => {
+                    <span className="text-3 fs-12">{siteItems.length} 个源</span>
+                    {siteItems.map((alt) => {
                       const key = libraryKey(alt.siteKey, alt.vodId)
                       return (
                         <button
@@ -160,8 +173,8 @@ export function Library(): JSX.Element {
                 <button
                   type="button"
                   className="btn btn-sm btn-ghost"
-                  aria-label={`删除「${group.name}」${group.items.length > 1 ? `在 ${group.items.length} 个源上的` : '的'}观看记录`}
-                  title={group.items.length > 1 ? '删除这部片在所有源上的记录' : '从历史里删除'}
+                  aria-label={`删除「${group.name}」${siteItems.length > 1 ? `在 ${siteItems.length} 个源上的` : '的'}观看记录`}
+                  title={siteItems.length > 1 ? '删除这部片在所有源上的记录' : '从历史里删除'}
                   onClick={() => void removeHistory(group.key)}
                 >
                   <Icon name="trash" size={13} />
