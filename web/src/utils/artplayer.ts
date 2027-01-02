@@ -132,9 +132,90 @@ export interface ArtOptions {
   live?: boolean
 }
 
+/**
+ * 全屏收尾。
+ *
+ * Artplayer 的「网页全屏」(fullscreenWeb) 会把播放器节点从容器搬到 document.body，
+ * 并给它加上 `position: fixed; inset: 0` 的铺满样式。如果这时用户按手机的返回键离开
+ * 播放页，我们原先只调了 `destroy(false)` —— 它只给节点加个 class，不做清理，于是这块
+ * 全屏黑底就留在 body 里盖住整个页面：表现就是「按返回键后黑屏、卡在页面回不去」。
+ *
+ * 所以这里统一兜住两件事：
+ * 1. 销毁前一定先把全屏退掉（节点搬回容器），再连容器一起清空，绝不留黑底；
+ * 2. 网页全屏时压一条同地址的历史记录，让手机的返回键先「退出全屏」，再按一次才离开页面。
+ */
+function guardFullscreen(art: Artplayer): void {
+  const state = { sentinel: false }
+  const exitFullscreen = (): void => {
+    try {
+      if (art.fullscreenWeb) art.fullscreenWeb = false
+    } catch {
+      /* 播放器已经销毁，忽略 */
+    }
+    // 原生全屏（部分手机浏览器是 video.webkitEnterFullscreen）直接走浏览器接口退出。
+    // 不用 art.fullscreen = false：它的 setter 是异步的，拒绝时没人接，会留下未处理的 rejection。
+    try {
+      const doc = document as Document & { webkitExitFullscreen?: () => void }
+      if (document.fullscreenElement) {
+        const task = document.exitFullscreen?.()
+        if (task && typeof task.catch === 'function') task.catch(() => undefined)
+      }
+      doc.webkitExitFullscreen?.()
+    } catch {
+      /* 少数内核在非手势场景直接拒绝退出全屏 */
+    }
+  }
+
+  const onFullscreenWeb = (value: boolean): void => {
+    if (value) {
+      if (state.sentinel) return
+      state.sentinel = true
+      try {
+        window.history.pushState({ tvboxFullscreenWeb: true }, '')
+      } catch {
+        state.sentinel = false
+      }
+      return
+    }
+    if (!state.sentinel) return
+    // 用户自己点了退出全屏：把刚才那条历史记录吃掉，返回键恢复原样
+    state.sentinel = false
+    try {
+      window.history.back()
+    } catch {
+      /* ignore */
+    }
+  }
+
+  const onPopState = (): void => {
+    if (!state.sentinel) return
+    state.sentinel = false
+    exitFullscreen()
+  }
+
+  art.on('fullscreenWeb', onFullscreenWeb)
+  window.addEventListener('popstate', onPopState)
+
+  const originalDestroy = art.destroy.bind(art)
+  art.destroy = (_removeHtml?: boolean): void => {
+    window.removeEventListener('popstate', onPopState)
+    art.off('fullscreenWeb', onFullscreenWeb)
+    // 正在离开页面，退出全屏时不要再翻译成一次 history.back()
+    state.sentinel = false
+    exitFullscreen()
+    try {
+      art.video.pause()
+    } catch {
+      /* ignore */
+    }
+    // 退全屏后节点已经搬回容器，这里直接清空，连播放器带黑底一起抹掉
+    originalDestroy(true)
+  }
+}
+
 export function createArt(el: HTMLDivElement, opts: ArtOptions): Artplayer {
   const hls = isHls(opts.url)
-  return new Artplayer({
+  const art = new Artplayer({
     container: el,
     url: opts.url,
     // type / customType / poster 都只在有值时才传。
@@ -158,4 +239,6 @@ export function createArt(el: HTMLDivElement, opts: ArtOptions): Artplayer {
     lang: 'zh-CN',
     moreVideoAttr: opts.referer ? { crossOrigin: 'anonymous' } : {}
   })
+  guardFullscreen(art)
+  return art
 }
