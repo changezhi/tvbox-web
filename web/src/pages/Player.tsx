@@ -39,25 +39,54 @@ export function Player(): JSX.Element {
   const [resolving, setResolving] = useState(false)
   /** 这一次是靠哪条路换出的地址，或者为什么没换出来 */
   const [resolveNote, setResolveNote] = useState('')
+  /** 网页版没有可用的外部播放器，这时别摆一个点了只会新开标签页的按钮 */
+  const [hasExternalPlayer, setHasExternalPlayer] = useState(true)
+
+  useEffect(() => {
+    let alive = true
+    void window.api.player
+      .detect()
+      .then((list) => {
+        if (alive) setHasExternalPlayer(list.length > 0)
+      })
+      .catch(() => {
+        if (alive) setHasExternalPlayer(false)
+      })
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  /**
+   * 返回：从微信/浏览器新标签页直接打开播放页时（手机上的常见路径）历史里没有上一页，
+   * navigate(-1) 会把站点直接退掉，看起来像是「点了没反应然后白屏」。这时退回详情页。
+   */
+  const goBack = useCallback((): void => {
+    const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0
+    if (idx > 0) navigate(-1)
+    else navigate(`/detail/${encodeURIComponent(siteKey)}/${encodeURIComponent(vodId)}`)
+  }, [navigate, siteKey, vodId])
 
   const detail = details[detailKey(siteKey, vodId)]
   const site = sites.find((s) => s.key === siteKey)
   const line = detail?.lines[lineIndex]
   const episode = line?.episodes[epIndex]
 
-  // 续播：上次在同一个站点看同一部片时记下的进度。同一集优先，
-  // 换集了就退回「这部剧最近看的那一集」的进度（一般是刚看完的那集）。
+  // 续播：只认「同一部片、同一集」的进度。
+  // 以前没有同一集时会退回「这部剧最近看的那一集」，于是从第 1 集进去
+  // 会被 seek 到第 5 集的十分钟处，还会把第 1 集的历史覆盖成那个进度。
   const history = useApp((s) => s.history)
   const resumeFrom = useMemo(() => {
     const items = history.flatMap((g) => g.items)
     const same = items.filter((i) => i.siteKey === siteKey && i.vodId === vodId)
     if (!same.length) return 0
-    const exact = same.find((i) => i.epName === episode?.name)
-    const best = exact ?? same.slice().sort((a, b) => b.updatedAt - a.updatedAt)[0]
-    if (!best?.position || best.position < 30) return 0
-    if (best.duration && best.position > best.duration - 20) return 0
-    return best.position
-  }, [history, siteKey, vodId, episode?.name])
+    const exact =
+      same.find((i) => i.lineIndex === lineIndex && i.epIndex === epIndex) ??
+      same.find((i) => i.epName === episode?.name)
+    if (!exact?.position || exact.position < 30) return 0
+    if (exact.duration && exact.position > exact.duration - 20) return 0
+    return exact.position
+  }, [history, siteKey, vodId, lineIndex, epIndex, episode?.name])
   const resumeRef = useRef(0)
   resumeRef.current = resumeFrom
   const autoJumped = useRef(false)
@@ -155,14 +184,16 @@ export function Player(): JSX.Element {
           const lib = await window.api.library.get()
           const items = lib.history.flatMap((group) => group.items)
           const same = items.filter((i) => i.siteKey === siteKey && i.vodId === vodId)
-          const exact = same.find((i) => i.epName === episode.name)
-          const best = exact ?? same.slice().sort((a, b) => b.updatedAt - a.updatedAt)[0]
+          // 同样只认这一集：别的集的进度套过来会跳到莫名其妙的位置
+          const exact =
+            same.find((i) => i.lineIndex === lineIndex && i.epIndex === epIndex) ??
+            same.find((i) => i.epName === episode.name)
           if (
-            best?.position &&
-            best.position > 30 &&
-            (!best.duration || best.position < best.duration - 20)
+            exact?.position &&
+            exact.position > 30 &&
+            (!exact.duration || exact.position < exact.duration - 20)
           ) {
-            target = best.position
+            target = exact.position
           }
         } catch {
           /* 读不到历史就从头播 */
@@ -273,7 +304,7 @@ export function Player(): JSX.Element {
     // 依赖只留 url / referer / accent：把 detail 的字段放进依赖会让详情加载完成后
     // 重建播放器实例，正在播的流会被打断。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [episode?.url, referer, settings?.accent, attempt])
+  }, [episode?.url, episode?.name, siteKey, vodId, lineIndex, epIndex, referer, settings?.accent, attempt])
 
   const openExternal = useCallback(async (): Promise<void> => {
     if (!episode) return
@@ -371,7 +402,7 @@ export function Player(): JSX.Element {
           title="无法播放"
           desc={error}
           actions={
-            <button type="button" className="btn" onClick={() => navigate(-1)}>
+            <button type="button" className="btn" onClick={goBack}>
               返回
             </button>
           }
@@ -412,7 +443,7 @@ export function Player(): JSX.Element {
   return (
     <div className="page page-player">
       <div className="detail-head">
-        <button type="button" className="btn btn-sm" onClick={() => navigate(-1)}>
+        <button type="button" className="btn btn-sm" onClick={goBack}>
           <Icon name="chevron-left" size={14} /> 返回
         </button>
         <span className="detail-title-inline" title={detail.vod_name}>
@@ -460,9 +491,11 @@ export function Player(): JSX.Element {
               下一集 <Icon name="chevron-right" size={13} />
             </button>
             <span className="grow" />
-            <button type="button" className="btn btn-sm" onClick={() => void openExternal()}>
-              <Icon name="external" size={13} /> 外部播放器
-            </button>
+            {hasExternalPlayer ? (
+              <button type="button" className="btn btn-sm" onClick={() => void openExternal()}>
+                <Icon name="external" size={13} /> 外部播放器
+              </button>
+            ) : null}
             <button
               type="button"
               className="btn btn-sm"
