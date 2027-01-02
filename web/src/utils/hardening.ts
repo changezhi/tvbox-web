@@ -41,8 +41,8 @@ function openConfirm(message: string, onOk: () => void): void {
   const box = document.createElement('div')
   box.style.cssText = [
     'width:min(92vw,340px)',
-    'background:#fff',
-    'color:#0f172a',
+    'background:var(--surface,#fff)',
+    'color:var(--text,#0f172a)',
     'border-radius:14px',
     'padding:18px 16px 14px',
     'box-shadow:0 24px 60px rgba(15,23,42,.28)',
@@ -60,13 +60,13 @@ function openConfirm(message: string, onOk: () => void): void {
   cancel.type = 'button'
   cancel.textContent = '取消'
   cancel.style.cssText =
-    'flex:1;height:40px;border-radius:10px;border:1px solid #e2e8f0;background:#fff;color:#334155;font-size:14px'
+    'flex:1;min-height:44px;border-radius:10px;border:1px solid var(--border,#e2e8f0);background:var(--surface,#fff);color:var(--text-2,#334155);font-size:14px'
 
   const ok = document.createElement('button')
   ok.type = 'button'
   ok.textContent = '确认删除'
   ok.style.cssText =
-    'flex:1;height:40px;border-radius:10px;border:none;background:#dc2626;color:#fff;font-size:14px'
+    'flex:1;min-height:44px;border-radius:10px;border:none;background:#dc2626;color:#fff;font-size:14px'
 
   cancel.addEventListener('click', closeConfirm)
   ok.addEventListener('click', () => {
@@ -118,7 +118,9 @@ export function installConfirmDialog(): void {
       const iconOnly = !text
       const label = text || (el.getAttribute('aria-label') ?? el.getAttribute('title') ?? '').replace(/\s+/g, '')
       if (!label) return
-      if (!DANGER_LABELS.some((word) => label === word || label.startsWith(word))) return
+      // 以前只认「以删除开头」的文案，于是「从历史里删除」这种图标按钮（文字从 title 取）
+      // 永远匹配不到，点一下就真删了。改成包含判断。
+      if (!DANGER_LABELS.some((word) => label.includes(word))) return
       // 只拦会真做破坏性动作的：带 danger 样式的、纯图标按钮、或者文案本身就是动词按钮
       const danger = iconOnly || /danger|del/i.test(el.className) || text.length <= 4
       if (!danger) return
