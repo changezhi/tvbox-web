@@ -5,6 +5,7 @@ import { Poster } from '@/components/Poster'
 import { Icon } from '@/components/icons'
 import { detailKey, findSourceGroup, libraryKey, toFavoriteInput, useApp } from '@/store/useApp'
 import { pickPlayableLine } from '@/utils/media'
+import { formatClock } from '@/utils/format'
 
 /** 从列表页/收藏/历史里先凑出来的一份「已知信息」，用来把详情页的头几秒填满 */
 interface PreviewInfo {
@@ -104,11 +105,46 @@ export function Detail(): JSX.Element {
     }
   }, [siteKey, vodId, loadDetail])
 
+  /** 同上：新标签页直接打开详情页时没有上一页，退回首页而不是把站点退掉 */
+  const goBack = (): void => {
+    const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0
+    if (idx > 0) navigate(-1)
+    else navigate('/')
+  }
+
   const line = detail?.lines[lineIndex]
   const episodes = useMemo(
     () => (line ? (reversed ? [...line.episodes].reverse() : line.episodes) : []),
     [line, reversed]
   )
+
+  /**
+   * 上次看到哪儿。以前「立即播放」永远从第一集、第 0 秒开始，
+   * 而播放页又会拿「这部剧最近看的那一集」的进度去 seek 第 1 集，
+   * 结果一按播放就跳到第 1 集的十分钟处。这里直接把按钮指向那一条历史记录。
+   */
+  const resume = useMemo(() => {
+    const rows = history
+      .flatMap((group) => group.items)
+      .filter((item) => item.siteKey === siteKey && item.vodId === vodId)
+    if (!rows.length) return null
+    const latest = rows.slice().sort((a, b) => b.updatedAt - a.updatedAt)[0]
+    if (!latest.position || latest.position < 30) return null
+    if (latest.duration > 0 && latest.position > latest.duration - 20) return null
+    return latest
+  }, [history, siteKey, vodId])
+
+  /** 历史里的集数在新详情里可能已经不存在（片源换了集数口径），对不上就退回默认 */
+  const resumeTarget = useMemo(() => {
+    if (!resume || !detail) return null
+    const targetLine = detail.lines[resume.lineIndex]
+    if (!targetLine) return null
+    if (resume.epIndex < 0 || resume.epIndex >= targetLine.episodes.length) return null
+    return { lineIndex: resume.lineIndex, epIndex: resume.epIndex, name: resume.epName, position: resume.position }
+  }, [resume, detail])
+
+  const playLineIndex = resumeTarget ? resumeTarget.lineIndex : lineIndex
+  const playEpIndex = resumeTarget ? resumeTarget.epIndex : 0
 
   /**
    * 同一部影片的全部片源。搜索结果里归一化片名相同的就是同一部，
@@ -129,7 +165,7 @@ export function Detail(): JSX.Element {
     return (
       <div className="page">
         <div className="detail-head">
-          <button type="button" className="btn btn-sm" onClick={() => navigate(-1)}>
+          <button type="button" className="btn btn-sm" onClick={goBack}>
             <Icon name="chevron-left" size={14} /> 返回
           </button>
           <span className="text-3 fs-12">
@@ -186,7 +222,7 @@ export function Detail(): JSX.Element {
           desc={error}
           actions={
             <>
-              <button type="button" className="btn" onClick={() => navigate(-1)}>
+              <button type="button" className="btn" onClick={goBack}>
                 返回
               </button>
               <Link className="btn" to="/sites">
@@ -211,7 +247,7 @@ export function Detail(): JSX.Element {
   return (
     <div className="page">
       <div className="detail-head">
-        <button type="button" className="btn btn-sm" onClick={() => navigate(-1)}>
+        <button type="button" className="btn btn-sm" onClick={goBack}>
           <Icon name="chevron-left" size={14} /> 返回
         </button>
         <span className="text-3 fs-12">
@@ -263,9 +299,17 @@ export function Detail(): JSX.Element {
             <div className="detail-actions">
               <Link
                 className="btn btn-primary"
-                to={`/play/${encodeURIComponent(siteKey)}/${encodeURIComponent(vodId)}/${lineIndex}/0`}
+                to={`/play/${encodeURIComponent(siteKey)}/${encodeURIComponent(vodId)}/${playLineIndex}/${playEpIndex}`}
+                title={
+                  resumeTarget
+                    ? `上次看到 ${resumeTarget.name || `第${playEpIndex + 1}集`} ${formatClock(resumeTarget.position)}`
+                    : undefined
+                }
               >
-                <Icon name="play" size={15} /> 立即播放
+                <Icon name="play" size={15} />
+                {resumeTarget
+                  ? `继续观看 · ${resumeTarget.name || `第${playEpIndex + 1}集`}`
+                  : '立即播放'}
               </Link>
               <button
                 type="button"
