@@ -25,6 +25,10 @@ function closeConfirm(): void {
 function openConfirm(message: string, onOk: () => void): void {
   closeConfirm()
   const layer = document.createElement('div')
+  // 打上自己的标记：弹层里的「确认删除」按钮本身也含「删除」两个字，
+  // 以前的全局拦截器连它一起拦，于是点「确认删除」只会再弹一次「确定要「确认删除」吗？」
+  // 永远删不掉。拦截器见到这个标记直接放行。
+  layer.setAttribute('data-tw-dialog', '')
   layer.setAttribute('role', 'dialog')
   layer.setAttribute('aria-modal', 'true')
   layer.style.cssText = [
@@ -107,6 +111,8 @@ export function installConfirmDialog(): void {
     (event) => {
       const el = (event.target as HTMLElement | null)?.closest('button, a') as HTMLElement | null
       if (!el) return
+      // 确认弹层自己的按钮不做拦截（否则「确认删除」会把确认框再弹一次，永远删不掉）
+      if (el.closest('[data-tw-dialog]')) return
       if (el.dataset.twConfirmed === '1') {
         delete el.dataset.twConfirmed
         return
