@@ -235,6 +235,22 @@ function normalizeHeaderRules(raw: unknown): HeaderRule[] {
     .filter((x): x is HeaderRule => x !== null)
 }
 
+/**
+ * 第三方的 `sources` 数组（很多订阅用它代替 TVBox 的 `sites`）：
+ * 每项只有 {name, url, detail}，url 就是苹果CMS 采集接口，网页版能直接请求。
+ * name 上常挂着 🎬 之类的装饰和连字符，顺手清掉，别让界面上一排表情。
+ */
+function tidySourceItem(item: unknown): unknown {
+  if (!item || typeof item !== 'object') return item
+  const s = item as Record<string, any>
+  const rawName = String(s.name ?? s.title ?? '')
+  const name = rawName
+    .replace(/^[^\u4e00-\u9fa5A-Za-z0-9]+/, '')
+    .replace(/[^\u4e00-\u9fa5A-Za-z0-9]+$/, '')
+    .trim()
+  return { ...s, name: name || rawName, api: s.api ?? s.url }
+}
+
 /** 把任意一份配置 JSON 归一化成内部结构 */
 export function parseConfig(rawInput: unknown, ctx: SiteNormalizeContext): ParsedConfig {
   const raw = (rawInput ?? {}) as Record<string, any>
@@ -249,7 +265,12 @@ export function parseConfig(rawInput: unknown, ctx: SiteNormalizeContext): Parse
     }
   }
 
-  const sitesRaw = Array.isArray(raw.sites) ? raw.sites : []
+  // 兼容三种写法：TVBox 的 sites、第三方订阅的 sources、本项目的 sites（带 key/type）
+  const sitesRaw = Array.isArray(raw.sites)
+    ? raw.sites
+    : Array.isArray(raw.sources)
+      ? (raw.sources as unknown[]).map(tidySourceItem)
+      : []
   const seen = new Set<string>()
   const sites: Site[] = []
   for (const item of sitesRaw) {
@@ -265,7 +286,7 @@ export function parseConfig(rawInput: unknown, ctx: SiteNormalizeContext): Parse
     notice: raw.notice ? String(raw.notice) : undefined,
     sites,
     parses: normalizeParses(raw.parses),
-    lives: normalizeLives(raw.lives),
+    lives: normalizeLives(raw.lives ?? raw.liveSources),
     flags: Array.isArray(raw.flags) ? raw.flags.map(String) : [],
     headers: normalizeHeaderRules(raw.headers ?? settings.headers),
     theme: (raw.theme ?? ext.theme) as ParsedConfig['theme'],
