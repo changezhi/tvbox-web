@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { NavLink } from 'react-router-dom'
+import type { HomeSection } from '@shared/types'
 import { VodCard } from '@/components/VodCard'
 import { useApp } from '@/store/useApp'
 import { relativeTime } from '@/utils/format'
@@ -38,6 +39,31 @@ export function Home(): JSX.Element {
   const busy = Object.keys(syncing).length > 0
   const usableSites = sites.filter((s) => s.enabled && !s.unsupported)
   const homeSource = usableSites.find((s) => s.key === homeSiteKey)
+
+  /**
+   * 首页板块的先后：把有封面的影视源排在最前面。
+   * 板块是按配置顺序来的，很多采集站不返回封面，首页就剩一片首字占位。
+   * 这里按「前 12 条里有多少条带图」给每个板块打分，分数高的排前面；
+   * 没内容或者抓取失败的板块（分数 -1）一律沉到最后，同分保持原来的先后。
+   */
+  const homeSections: HomeSection[] = useMemo(() => {
+    const score = (section: HomeSection): number => {
+      const items = section.items.slice(0, 12)
+      if (!items.length) return -1
+      return items.filter((vod) => /^https?:\/\//i.test(vod.vod_pic ?? '')).length
+    }
+    return [...home].sort((a, b) => score(b) - score(a))
+  }, [home])
+
+  /** 「显示源」的 chip 跟着板块一起排：能出封面的源（暴风、量子这类）放前面 */
+  const siteOrder = ((): typeof usableSites => {
+    const rank = new Map<string, number>()
+    for (const section of homeSections) {
+      if (!section.siteKey) continue
+      rank.set(section.siteKey, section.items.slice(0, 12).filter((v) => /^https?:\/\//i.test(v.vod_pic ?? '')).length)
+    }
+    return [...usableSites].sort((a, b) => (rank.get(b.key) ?? 0) - (rank.get(a.key) ?? 0))
+  })()
 
   return (
     <div className="page">
@@ -80,7 +106,7 @@ export function Home(): JSX.Element {
             >
               全部
             </button>
-            {usableSites.map((site) => (
+            {siteOrder.map((site) => (
               <button
                 key={site.key}
                 type="button"
@@ -128,8 +154,8 @@ export function Home(): JSX.Element {
             </div>
           ) : null}
         </div>
-      ) : home.length
-        ? home.map((section) => (
+      ) : homeSections.length
+        ? homeSections.map((section) => (
             <div className="section" key={section.key}>
               <div className="section-head">
                 <div className="section-title">
@@ -166,7 +192,7 @@ export function Home(): JSX.Element {
           ))
         : null}
 
-      {!homeSiteKey && homeLoading && !home.length ? (
+      {!homeSiteKey && homeLoading && !homeSections.length ? (
         <div className="section">
           <div className="section-head">
             <div className="section-title">正在读取各站点的最近更新…</div>
